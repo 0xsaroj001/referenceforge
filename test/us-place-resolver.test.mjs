@@ -5,6 +5,18 @@ import {collectPlaceWeather} from '../tools/lib/place-weather.mjs';
 const fixture=()=>({schema:'census_places_v1',vintage:2026,source:{places:{url:'https://www2.census.gov/',sha256:'pinned-fixture'}},states:{FL:'Florida',NY:'New York',IL:'Illinois'},places:[['FL','1245000','Miami city','25','25.775163','-80.208615'],['NY','3651000','New York city','25','40.663619','-73.938589'],['IL','1772000','Springfield city','25','39.791127','-89.650144']]});
 test('city and explicit state resolve to disclosed Census point with bounded rounding',()=>{const r=createUSPlaceResolver(fixture());for(const name of ['Miami, FL','miami, Florida','Miami city, FL, USA']){const p=r(name);assert.equal(p.geoid,'1245000');assert.equal(p.coordinates,'25.7752,-80.2086');assert.equal(p.source_latitude,'25.775163');assert.match(p.coordinate_role,/not street/);}assert.equal(r('New York, NY').official_name,'New York city');});
 test('missing state, foreign/unknown state, fuzzy names and injected controls refuse',()=>{const r=createUSPlaceResolver(fixture());for(const name of ['Miami','Miami, Canada','Maimi, FL','Miami, ZZ','Miami, FL, Canada','Miami,\nFL','Miami,'])assert.throws(()=>r(name));});
+test('flexible exact lookup accepts only a unique US name or a resolvable state suffix',()=>{
+  const data=fixture();
+  data.places.push(['FL','1245001','Springfield CDP','57','30.100000','-85.600000']);
+  const resolve=createUSPlaceResolver(data,{allowFlexible:true});
+  assert.equal(resolve('Miami').match_basis,'unique_name_in_us_census');
+  assert.equal(resolve('Miami, US').state,'FL');
+  assert.equal(resolve('Springfield Illinois').state,'IL');
+  assert.equal(resolve('Springfield FL').state,'FL');
+  assert.throws(()=>resolve('Springfield'),/AMBIGUOUS_PLACE/);
+  assert.throws(()=>resolve('Miami, Canada'),/UNSUPPORTED_STATE/);
+  assert.throws(()=>resolve('Maimi'),/PLACE_NOT_FOUND/);
+});
 test('name collisions refuse rather than choose the first place; full legal name can disambiguate',()=>{const d=fixture();d.places.push(['IL','1772001','Springfield village','47','39.500000','-89.000000']);const r=createUSPlaceResolver(d);assert.throws(()=>r('Springfield, IL'),/AMBIGUOUS_PLACE/);assert.equal(r('Springfield city, Illinois').geoid,'1772000');});
 test('real Census exact-versus-alias conflicts refuse the wrong-city selection found in review',()=>{const d=fixture();d.states.IA='Iowa';d.places.push(['IA','1968250','Rockwell city','25','42.979972','-93.18718'],['IA','1968295','Rockwell City city','25','42.398125','-94.62887'],['IA','1983055','Webster city','25','41.438464','-92.171718'],['IA','1983145','Webster City city','25','42.462423','-93.818201']);const r=createUSPlaceResolver(d);for(const name of ['Rockwell City, IA','Webster City, Iowa'])assert.throws(()=>r(name),/AMBIGUOUS_PLACE/);assert.equal(r('Rockwell City city, Iowa').geoid,'1968295');assert.equal(r('Webster, IA').geoid,'1983055');});
 test('invalid and duplicate data records fail construction',()=>{for(const mutate of [d=>d.places.push([...d.places[0]]),d=>d.places[0][4]='91.000000',d=>d.places[0][0]='ZZ',d=>d.vintage=2025]){const d=fixture();mutate(d);assert.throws(()=>createUSPlaceResolver(d));}});

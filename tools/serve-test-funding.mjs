@@ -17,5 +17,5 @@ const server=createServer(async(req,res)=>{
   }
   reply(404,'text/plain','Not found');
 });
-server.listen(8796,'127.0.0.1',()=>console.log('Owner wallet utility ready: '+origin+' . Open it in Optimus Chrome. All HTTP endpoints are read-only; only the browser wallet can sign.'));
+server.listen(8796,'127.0.0.1',()=>console.log('Owner wallet utility ready: '+origin+' . Open it in the browser with the ReferenceForge wallet. All HTTP endpoints are read-only; only the browser wallet can sign.'));
 for(const signal of ['SIGINT','SIGTERM'])process.on(signal,()=>{server.close();provider.destroy();});

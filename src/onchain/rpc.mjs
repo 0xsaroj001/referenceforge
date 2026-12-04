@@ -1,6 +1,6 @@
 import { ServiceError } from '../errors.mjs';
 
-async function abortable(promise, signal) {
+export async function abortable(promise, signal) {
   if (!signal) return promise;
   if (signal.aborted) {
     // The caller may already have started an operation before checking the
@@ -16,9 +16,9 @@ async function abortable(promise, signal) {
 export async function digest(text) {
   return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))), b => b.toString(16).padStart(2, '0')).join('');
 }
-export async function boundedText(response, limit, signal) {
+export async function boundedBytes(response, limit, signal) {
   const reader = response.body?.getReader();
-  if (!reader) return '';
+  if (!reader) return new Uint8Array(0);
   let size = 0; const parts = [];
   try {
     for (;;) {
@@ -38,10 +38,14 @@ export async function boundedText(response, limit, signal) {
   }
   const bytes = new Uint8Array(size); let offset = 0;
   for (const part of parts) { bytes.set(part, offset); offset += part.length; }
-  return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  return bytes;
 }
-const METHODS = new Set(['eth_chainId', 'eth_getBlockByNumber', 'eth_getTransactionByHash', 'eth_getTransactionReceipt', 'eth_getBalance', 'eth_getCode', 'eth_call']);
-function pause(ms,signal) {
+export async function boundedText(response, limit, signal) {
+  return new TextDecoder('utf-8', { fatal: true }).decode(await boundedBytes(response, limit, signal));
+}
+const METHODS = new Set(['eth_chainId', 'eth_gasPrice', 'eth_getBlockByNumber', 'eth_getTransactionByHash', 'eth_getTransactionReceipt', 'eth_getBalance', 'eth_getTransactionCount', 'eth_getCode', 'eth_call']);
+const retryableHttp = new Set([408, 429, 500, 502, 503, 504]);
+export function pause(ms,signal) {
   if(signal.aborted)return Promise.reject(new Error('deadline'));
   return new Promise((resolve,reject)=>{
     const abort=()=>{clearTimeout(timer);reject(new Error('deadline'));};
@@ -49,9 +53,9 @@ function pause(ms,signal) {
     signal.addEventListener('abort',abort,{once:true});
   });
 }
-export function createRpcSession(network, { fetchImpl = fetch, signal, rpcTimeoutMs = 1800, onRpcError=()=>{} } = {}) {
+export function createRpcSession(network, { fetchImpl = fetch, signal, rpcTimeoutMs = 1800, firstAttemptMs, onRpcError=()=>{} } = {}) {
   if (network.providers.length !== 2 || new Set(network.providers.map(x=>x.operator)).size !== 2 || new Set(network.providers.map(x=>new URL(x.url).host)).size !== 2) throw new Error('Configure two separately operated RPC endpoints');
-  let requests = 0, methods = 0, rateLimitRetries=0;
+  let requests = 0, methods = 0, rateLimitRetries=0, transientRetries=0, timeoutRetries=0;
   const evidence = network.providers.map(p => ({ operator: p.operator, batches: [] }));
   async function batch(index, calls) {
     if (!calls.length || calls.length > 5 || calls.some(x=>!METHODS.has(x.method))) throw new Error('Read-only RPC budget violation');
@@ -67,27 +71,40 @@ export function createRpcSession(network, { fetchImpl = fetch, signal, rpcTimeou
     try {
       const deadline = signal ? AbortSignal.any([signal, AbortSignal.timeout(rpcTimeoutMs)]) : AbortSignal.timeout(rpcTimeoutMs);
       const body = calls.map((call, i) => ({ jsonrpc: '2.0', id: i + 1, method: call.method, params: call.params ?? [] }));
-      let r,attempts=0;
+      let raw,attempts=0;
       for(let attempt=0;attempt<2;attempt++) {
+        deadline.throwIfAborted();
+        const attemptCap = attempt === 0 && firstAttemptMs < rpcTimeoutMs ? AbortSignal.timeout(firstAttemptMs) : null;
+        const attemptSignal = attemptCap ? AbortSignal.any([deadline, attemptCap]) : deadline;
         if(++requests>16)throw new Error('RPC request budget exceeded');
-        methods+=calls.length;attempts++;if(attempt)rateLimitRetries++;
+        methods+=calls.length;attempts++;
         stage='request';httpStatus=null;
-        r=await abortable(fetchImpl(network.providers[index].url,{method:'POST',headers:{...network.providers[index].headers,'content-type':'application/json'},redirect:'manual',body:JSON.stringify(body),signal:deadline}),deadline);
-        httpStatus=r.status;
-        if(r.status===429&&attempt===0) {
-          const header=r.headers.get('retry-after');
-          const delay=header===null?400:/^[0-9]+(?:\.[0-9]+)?$/.test(header)?Number(header)*1000:Date.parse(header)-Date.now();
-          await r.body?.cancel();
-          // Respect long Retry-After instead of retrying earlier to meet a target.
-          if(!Number.isFinite(delay)||delay<0||delay>1000||performance.now()-started+delay>=rpcTimeoutMs)throw new Error('Rate-limit wait exceeds the bounded request budget');
-          stage='rate_backoff';await pause(delay,deadline);continue;
+        let r;
+        try {
+          r=await abortable(fetchImpl(network.providers[index].url,{method:'POST',headers:{...network.providers[index].headers,'content-type':'application/json'},redirect:'manual',body:JSON.stringify(body),signal:attemptSignal}),attemptSignal);
+          httpStatus=r.status;
+          if(r.ok){stage='body';raw=await boundedText(r,2_097_152,attemptSignal);break;}
+        } catch (error) {
+          if(!attemptCap?.aborted || deadline.aborted)throw error;
+          timeoutRetries++;
+          continue;
         }
-        if(!r.ok)throw new Error('HTTP');
-        break;
+        if(retryableHttp.has(r.status)&&attempt===0) {
+          const header=r.headers.get('retry-after');
+          const delay=header===null?(r.status===429?400:150):/^[0-9]+(?:\.[0-9]+)?$/.test(header)?Number(header)*1000:Math.max(0,Date.parse(header)-Date.now());
+          void r.body?.cancel().catch(()=>{});
+          // Respect long Retry-After instead of retrying earlier to meet a target.
+          if(!Number.isFinite(delay)||delay>1000||performance.now()-started+delay>=rpcTimeoutMs)throw new Error('Upstream wait exceeds the bounded request budget');
+          stage=r.status===429?'rate_backoff':'upstream_backoff';
+          await pause(delay,deadline);
+          if(r.status===429)rateLimitRetries++;else transientRetries++;
+          continue;
+        }
+        void r.body?.cancel().catch(()=>{});
+        throw new Error('HTTP');
       }
-      if(!r.ok)throw new Error('HTTP');
-      stage='body';
-      const text = await boundedText(r, 2_097_152, deadline), rows = JSON.parse(text);
+      stage='batch_validation';
+      const rows = JSON.parse(raw);
       stage='batch_validation';rpcCode=typeof rows?.error?.code==='number'?rows.error.code:null;
       if (!Array.isArray(rows) || rows.length !== calls.length) throw new Error('batch shape');
       const found = new Map();
@@ -96,7 +113,7 @@ export function createRpcSession(network, { fetchImpl = fetch, signal, rpcTimeou
         if (!row || row.jsonrpc !== '2.0' || !Number.isInteger(row.id) || row.id < 1 || row.id > calls.length || found.has(row.id) || Object.hasOwn(row, 'error') || !Object.hasOwn(row, 'result')) throw new Error('RPC result');
         found.set(row.id, row.result);
       }
-      evidence[index].batches.push({ methods: calls.map(x=>x.method),attempts, response_sha256: await digest(text), duration_ms: Math.round((performance.now()-started)*1000)/1000 });
+      evidence[index].batches.push({ methods: calls.map(x=>x.method),attempts, response_sha256: await digest(raw), duration_ms: Math.round((performance.now()-started)*1000)/1000 });
       return calls.map((_, i)=>found.get(i+1));
     } catch {
       try{onRpcError({operator:network.providers[index].operator,stage,http_status:httpStatus,rpc_code:rpcCode,duration_ms:Math.round(performance.now()-started)});}catch{}
@@ -108,5 +125,27 @@ export function createRpcSession(network, { fetchImpl = fetch, signal, rpcTimeou
     const results=await Promise.allSettled([batch(0,calls),batch(1,calls)]);
     const failed=results.find(x=>x.status==='rejected');if(failed)throw failed.reason;
     return results.map(x=>x.value);
-  }, evidence, stats: () => ({ http_requests: requests, rpc_methods: methods,rate_limit_retries:rateLimitRetries }) };
+  }, evidence, stats: () => ({ http_requests: requests, rpc_methods: methods,rate_limit_retries:rateLimitRetries,
+    ...(transientRetries ? { transient_http_retries: transientRetries } : {}),
+    ...(timeoutRetries ? { timeout_retries: timeoutRetries } : {}) }) };
+}
+
+export async function withRpcReserve(network, reserve, options, run) {
+  if (!reserve) return { value: await run(createRpcSession(network, options)) };
+  const unavailable = new Set();
+  const first = createRpcSession(network, { ...options, onRpcError(detail) {
+    unavailable.add(detail.operator);
+    options.onRpcError?.(detail);
+  } });
+  try {
+    return { value: await run(first) };
+  } catch (error) {
+    if (error.code !== 'RPC_UNAVAILABLE' || unavailable.size !== 1 || options.signal?.aborted) throw error;
+    const [failed] = unavailable;
+    const replacement = { ...network, providers: network.providers.map(provider => provider.operator === failed ? reserve : provider) };
+    // Restart from chain and head verification. Partial answers from the
+    // failed pair do not count as evidence for the replacement pair.
+    const value = await run(createRpcSession(replacement, options));
+    return { value, recovery: { unavailable_operator: failed, replacement_operator: reserve.operator, prior_rpc_cost: first.stats() } };
+  }
 }

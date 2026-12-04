@@ -1,0 +1,17 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "referenceforge-submission",
+  "account_id": "e1dcbb668b638708714fa7dc660b34b5",
+  "main": "intent-expansion-worker.mjs",
+  "compatibility_date": "2026-10-26",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "preview_urls": false,
+  "send_metrics": false,
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 0.1,
+    "redact_query_string": true,
+    "traces": { "enabled": true, "head_sampling_rate": 0.1 }
+  }
+}

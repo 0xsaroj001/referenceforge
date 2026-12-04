@@ -22,6 +22,7 @@ __pycache__/
 /deploy/v2-public/
 /deploy/places-public/
 /deploy/comparator-v2-public/
+/deploy/evaluator-review-public/
 /deploy/bundle/
 /deploy/dist/
 /.wrangler/

@@ -3,6 +3,16 @@ import {assessTxPair,eventWindow} from '../tools/lib/provider-tx-acceptance.mjs'
 const h=n=>'0x'+n.repeat(64),a=n=>'0x'+n.repeat(40);
 function fixture(){const capture={chainId:'0x2105',transaction:{hash:h('a'),from:a('1'),to:a('2'),blockHash:h('b'),blockNumber:'0x64',value:'0x16345785d8a0000'},receipt:{transactionHash:h('a'),blockHash:h('b'),blockNumber:'0x64',status:'0x1'},block:{hash:h('b'),number:'0x64',transactions:[h('a')]}};return {checked_at:'2026-11-01T00:00:00Z',input:{chain:'base',txHash:h('a')},references:[{operator:'A',capture:structuredClone(capture)},{operator:'B',capture:structuredClone(capture)}],provider:{status:200,body:{provider_status:'ok',intent:'ONCHAIN_TX_LOOKUP_GENERAL',request_schema_version:4,response_format_version:4,tx_hash:h('a'),status:'confirmed',from:a('1'),to:a('2'),block_number:100,value_eth:0.1}},refusals:['unsupported_chain','malformed_hash'].map(name=>({name,status:422,body:{error:{code:'INVALID_INPUT'}}}))};}
 test('reference comparison accepts exact whole ETH without depending on Provider parser',()=>{const r=assessTxPair(fixture());assert(r.pass);assert.equal(r.reference.transferred_wei,'100000000000000000');assert.equal(r.telegraph_requests,0);});
+test('submission comparison checks six-decimal rounding and separately matches exact wei',()=>{
+  const x=fixture(), wei=81913861216990144n;
+  x.round_to_six_decimals=true;
+  for(const row of x.references)row.capture.transaction.value='0x'+wei.toString(16);
+  x.provider.body.value_eth=0.081914;
+  x.provider.body.evidence={transferred_value_wei:String(wei),transaction:{value_wei:String(wei)}};
+  assert(assessTxPair(x).pass);
+  x.provider.body.evidence.transferred_value_wei='81914000000000000';
+  assert.equal(assessTxPair(x).pass,false);
+});
 test('refreshed 1/1 captures replay alongside 4/4 and mixed versions are rejected',()=>{
   const x=fixture();
   x.provider.body.request_schema_version=1;

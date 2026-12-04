@@ -42,11 +42,12 @@ export function scoreComparatorBatch(module,body){
 }
 async function boundedBody(request){
   const limit=1048576,declared=request.headers.get('content-length');if(declared&&(!/^[0-9]+$/.test(declared)||BigInt(declared)>BigInt(limit)))fail('BODY_TOO_LARGE');
-  if(!request.body)fail('INVALID_JSON');const reader=request.body.getReader(),chunks=[];let total=0,timer;
+  if(!request.body)fail('INVALID_JSON');const reader=request.body.getReader(),chunks=[];let total=0,timer,onAbort;
   const deadline=new Promise((_,reject)=>{timer=setTimeout(()=>reject(Object.assign(new Error('READ_TIMEOUT'),{code:'READ_TIMEOUT'})),10000);});
-  try{for(;;){const {done,value}=await Promise.race([reader.read(),deadline]);if(done)break;total+=value.byteLength;if(total>limit)fail('BODY_TOO_LARGE');chunks.push(value);}
+  const aborted=new Promise((_,reject)=>{onAbort=()=>reject(Object.assign(new Error('REQUEST_ABORTED'),{code:'REQUEST_ABORTED'}));if(request.signal.aborted)onAbort();else request.signal.addEventListener('abort',onAbort,{once:true});});
+  try{for(;;){const {done,value}=await Promise.race([reader.read(),deadline,aborted]);if(done)break;total+=value.byteLength;if(total>limit)fail('BODY_TOO_LARGE');chunks.push(value);}
     const bytes=new Uint8Array(total);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength;}return new TextDecoder('utf-8',{fatal:true}).decode(bytes);
-  }finally{clearTimeout(timer);reader.cancel().catch(()=>{});reader.releaseLock();}
+  }finally{clearTimeout(timer);request.signal.removeEventListener('abort',onAbort);reader.cancel().catch(()=>{});reader.releaseLock();}
 }
 export function createComparatorExecutor(module,identity={service:'ReferenceForge original comparator executor',artifact_keccak256:COMPARATOR_KECCAK,artifact_sha256:COMPARATOR_SHA256}){return {async fetch(request){
   const path=new URL(request.url).pathname,headers={'cache-control':'no-store','x-content-type-options':'nosniff'};
@@ -55,5 +56,5 @@ export function createComparatorExecutor(module,identity={service:'ReferenceForg
   if(request.method!=='POST')return Response.json({error:'METHOD_NOT_ALLOWED'},{status:405,headers:{...headers,allow:'POST'}});
   if(!/^application\/json(?:\s*;|$)/i.test(request.headers.get('content-type')??''))return Response.json({error:'JSON_REQUIRED'},{status:415,headers});
   try{return Response.json(scoreComparatorBatch(module,parseIntegerJson(await boundedBody(request))),{headers});}
-  catch(error){const code=error.code??'INVALID_JSON';return Response.json({error:code},{status:code==='BODY_TOO_LARGE'?413:code==='READ_TIMEOUT'?408:400,headers});}
+  catch(error){const code=error.code??'INVALID_JSON';return Response.json({error:code},{status:code==='BODY_TOO_LARGE'?413:['READ_TIMEOUT','REQUEST_ABORTED'].includes(code)?408:400,headers});}
 }};}

@@ -1,6 +1,7 @@
 // Separate reference transformation for a Provider integration test, not an external judge.
 import assert from 'node:assert/strict';
 export const TX_INTENT='ONCHAIN_TX_LOOKUP_GENERAL';
+const chainIds = new Map([['base', 8453n], ['base-sepolia', 84532n], ['ethereum', 1n]]);
 export const EVENT_START=Date.parse('2026-11-01T00:00:00Z');
 export const EVENT_END=Date.parse('2026-12-01T23:59:00Z');
 const hash=x=>typeof x==='string'&&/^0x[0-9a-f]{64}$/i.test(x);
@@ -12,9 +13,9 @@ export function eventWindow(checkedAt){
   return time<EVENT_START?'pre_event':time>EVENT_END?'after_event':'event_period';
 }
 export function referenceOutcome(capture,{chain,txHash}){
-  assert(['base','base-sepolia'].includes(chain)&&hash(txHash),'Unsupported reference input');
+  assert(chainIds.has(chain)&&hash(txHash),'Unsupported reference input');
   const {chainId,transaction:tx,receipt,block}=capture;
-  assert.equal(hex(chainId),chain==='base'?8453n:84532n,'Reference chain differs');
+  assert.equal(hex(chainId),chainIds.get(chain),'Reference chain differs');
   assert(tx&&receipt&&block,'Missing reference evidence; no invented pending/not-found answer');
   if(tx.chainId!==undefined)assert.equal(hex(tx.chainId),hex(chainId),'Transaction chain differs');
   assert(hash(tx.hash)&&same(tx.hash,txHash)&&same(receipt.transactionHash,txHash),'Reference transaction identity differs');
@@ -38,7 +39,7 @@ function decimalRatio(value){
   const digits=BigInt(match[1]+fraction);
   return exponent>=0?[digits*10n**BigInt(exponent),1n]:[digits,10n**BigInt(-exponent)];
 }
-export function assessTxAnswer({checked_at,input,references,provider}){
+export function assessTxAnswer({checked_at,input,references,provider,round_to_six_decimals=false}){
   const report={checked_at,event_window:eventWindow(checked_at),intent:TX_INTENT,pass:false,failures:[],checks:[],scope:'Author-run direct HTTP integration test with separately implemented arithmetic over two public RPC captures; not an independent reviewer, model comparison, Telegraph route, app adoption or finality proof.',telegraph_requests:0,payments:0};
   try{
     assert(references?.length===2&&new Set(references.map(x=>x.operator)).size===2,'Two distinct reference operators required');
@@ -54,7 +55,15 @@ export function assessTxAnswer({checked_at,input,references,provider}){
     assert(Number.isSafeInteger(answer.block_number)&&BigInt(answer.block_number)===BigInt(expected.block_number),'Wrong block number');
     assert(answer.value_eth<=1e12,'Native value outside canonical range');
     const [numerator,denominator]=decimalRatio(answer.value_eth);
-    assert.equal(numerator*10n**18n,BigInt(expected.transferred_wei)*denominator,'Wrong native value or units');
+    const transferred=BigInt(expected.transferred_wei);
+    let expectedWei=transferred;
+    if(round_to_six_decimals){
+      const weiPerMicroEth=1_000_000_000_000n;
+      expectedWei=(transferred+weiPerMicroEth/2n)/weiPerMicroEth*weiPerMicroEth;
+      assert.equal(answer.evidence?.transferred_value_wei,expected.transferred_wei,'Exact transfer evidence differs');
+      assert.equal(answer.evidence?.transaction?.value_wei,expected.attempted_wei,'Exact attempted value evidence differs');
+    }
+    assert.equal(numerator*10n**18n,expectedWei*denominator,'Wrong native value or units');
     report.checks.push('six canonical fields match the separately decoded reference','two reference operators agree on block and transaction');
   }catch(error){report.failures.push(error.message);}
   report.pass=report.failures.length===0;return report;

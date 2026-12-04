@@ -8,22 +8,26 @@ import {createOnchainMiner} from '../src/onchain/verify.mjs';
 import {networksForEnv} from '../src/onchain/input.mjs';
 
 const extraAssets=new Set(['/referenceforge-v2.yaml','/v2-contract-manifest.json','/referenceforge-places-v2.yaml','/v2-places-contract-manifest.json']);
-export function createV2Worker({servicesFactory,maxConcurrent=8,locationResolver,onDiagnostic=detail=>console.log(JSON.stringify({service:'ReferenceForge',event:'v2_request',...detail}))}={}){
+export function createV2Worker({servicesFactory,maxConcurrent=8,locationResolver,missionExpansion,walletResponseDecimals,roundCanonicalAmounts,numericSourceTimeoutMs,forecastContractV4,weatherForecastMaxHours,useCurrentCoreContracts,publicOnchainNetworks,onchainTimeouts,prepareWalletName,contractsByPath,onDiagnostic=detail=>console.log(JSON.stringify({service:'ReferenceForge',event:'v2_request',...detail}))}={}){
   const numericCache=new Map(),weatherCache=new Map(); // Resolved bounded entries only.
+  const candidates=missionExpansion?.endpoints??[];
   const inner=createUnifiedWorker({maxConcurrent,handlerFactory:env=>{
+    const configuredNetworks=env.ALCHEMY_API_KEY?networksForEnv(env):undefined;
+    const onchainNetworks=configuredNetworks?{...publicOnchainNetworks,...configuredNetworks}:publicOnchainNetworks;
     const services=servicesFactory?servicesFactory(env):{
-      numeric:createMiner({sources:createSources({cache:numericCache,cacheApi:globalThis.caches?.default})}),
-      weatherMiner:createWeather({cache:weatherCache,cacheApi:globalThis.caches?.default}),
-      onchain:createOnchainMiner({networks:networksForEnv(env),onRpcError:detail=>console.warn(JSON.stringify({service:'ReferenceForge',event:'rpc_failure',...detail}))})
+      numeric:createMiner({sources:createSources({timeoutMs:numericSourceTimeoutMs,cache:numericCache,cacheApi:globalThis.caches?.default})}),
+      weatherMiner:createWeather({cache:weatherCache,cacheApi:globalThis.caches?.default,maxForecastHours:weatherForecastMaxHours}),
+      onchain:createOnchainMiner({...onchainTimeouts,networks:onchainNetworks,prepareWalletName,onRpcError:detail=>console.warn(JSON.stringify({service:'ReferenceForge',event:'rpc_failure',...detail}))})
     };
     const legacy=createUnifiedHandler({...services,expanded:true,weather:true});
-    const v2=createV2Handler({...services,locationResolver,onDiagnostic});
+    const v2=createV2Handler({...services,locationResolver,missionExpansion,onchainNetworks,walletResponseDecimals,roundCanonicalAmounts,forecastContractV4,weatherForecastMaxHours,useCurrentCoreContracts,contractsByPath,ai:missionExpansion?env.AI:undefined,sanctionsStore:missionExpansion?env.SANCTIONS_STORE:undefined,gasNetworks:configuredNetworks?{...publicOnchainNetworks,...configuredNetworks}:undefined,onDiagnostic});
     return async request=>{
       const path=new URL(request.url).pathname;
       if(path==='/health'&&request.method==='GET')return Response.json({
         ...unifiedHealth(true,true),version:locationResolver?'0.7.0':'0.6.0',supported_intents:[...V2_INTENTS],
+        ...(missionExpansion?{local_candidate_intents:candidates.map(endpoint=>endpoint.intent)}:{}),
         legacy_capability_families:unifiedHealth(true,true).supported_intents,
-        endpoints:[...V2_PATHS,...unifiedHealth(true,true).endpoints],
+        endpoints:[...V2_PATHS,...candidates.map(endpoint=>endpoint.path),...unifiedHealth(true,true).endpoints],
         registry_status_checked_by_health:false,
         registration_lookup_url:'https://devnode.telegraphprotocol.com/miner-dispatcher/miners/address/0xfec66e0f5c64296ff190edced88c781eeedfd9d3/yamls',
         ...(locationResolver?{weather_location_inputs:'Coordinates or exact 2026 Census place name plus state; internal reference point, no street or fuzzy geocoding.'}:{}),

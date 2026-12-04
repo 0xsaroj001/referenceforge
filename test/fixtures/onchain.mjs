@@ -7,12 +7,12 @@ export const NOW=Date.parse('2026-10-25T15:00:00Z');
 export const HEX=n=>'0x'+BigInt(n).toString(16);
 const topic=a=>'0x'+a.slice(2).padStart(64,'0');
 export const event=(from=A,to=B,amount='3000000',index=0,token=TOKEN)=>({address:token,topics:[TRANSFER_TOPIC,topic(from),topic(to)],data:'0x'+BigInt(amount).toString(16).padStart(64,'0'),blockHash:BLOCK,blockNumber:HEX(900),transactionHash:TX,transactionIndex:'0x1',logIndex:HEX(index),removed:false});
-export function fixture({chain='base-sepolia',state='mined',logs=[event()],mutate,transport}={}) {
-  const calls=[],network=NETWORKS[chain],chainId=network.chainId;
+export function fixture({chain='base-sepolia',network=NETWORKS[chain],state='mined',logs=[event()],mutate,transport}={}) {
+  const calls=[],chainId=network.chainId;
   const transaction={hash:TX,from:A,to:TOKEN,value:HEX('123456789012345678901234567890'),nonce:'0x7',gas:HEX(100000),input:'0x',type:'0x2',chainId:HEX(chainId),blockHash:BLOCK,blockNumber:HEX(900),transactionIndex:'0x1'};
   const receipt={transactionHash:TX,from:A,to:TOKEN,blockHash:BLOCK,blockNumber:HEX(900),transactionIndex:'0x1',status:state==='reverted'?'0x0':'0x1',gasUsed:HEX(21000),effectiveGasPrice:HEX(100),l1Fee:HEX(1000),operatorFeeScalar:'0x0',operatorFeeConstant:'0x0',logs:state==='reverted'?[]:logs};
   if(state==='pending'){transaction.blockHash=null;transaction.blockNumber=null;transaction.transactionIndex=null;}
-  const header=(n=900n)=>({number:HEX(n),hash:n===900n?BLOCK:'0x'+n.toString(16).padStart(64,'0'),parentHash:'0x'+'dd'.repeat(32),timestamp:HEX(NOW/1000-10),baseFeePerGas:HEX(20)});
+  const header=(n=900n)=>({number:HEX(n),hash:n===900n?BLOCK:'0x'+n.toString(16).padStart(64,'0'),parentHash:'0x'+'dd'.repeat(32),timestamp:HEX(NOW/1000-10),baseFeePerGas:HEX(20),transactions:n===900n?[BAD,TX]:[]});
   async function fetchImpl(url,options) {
     const index=url===network.providers[0].url?0:1,payload=JSON.parse(options.body);
     calls.push({operator:index,methods:payload.map(x=>x.method),params:payload.map(x=>x.params)});

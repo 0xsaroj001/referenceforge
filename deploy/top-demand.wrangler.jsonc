@@ -1,0 +1,19 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "referenceforge-ready",
+  "account_id": "e1dcbb668b638708714fa7dc660b34b5",
+  "main": "mission-expansion-worker.mjs",
+  "compatibility_date": "2026-10-23",
+  "workers_dev": true,
+  "send_metrics": false,
+  "ai": { "binding": "AI" },
+  "durable_objects": {
+    "bindings": [{ "name": "SANCTIONS_STORE", "class_name": "SanctionsStore" }]
+  },
+  "migrations": [{ "tag": "sanctions-v1", "new_sqlite_classes": ["SanctionsStore"] }],
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 0.1,
+    "traces": { "enabled": true, "head_sampling_rate": 0.1 }
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "referenceforge-h2-evaluators",
+  "account_id": "e1dcbb668b638708714fa7dc660b34b5",
+  "main": "evaluator-review-worker.mjs",
+  // Match the repository's pinned Wrangler/workerd compatibility ceiling.
+  "compatibility_date": "2026-10-26",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "preview_urls": false,
+  "send_metrics": false,
+  "assets": {"directory": "./evaluator-review-public", "binding": "ASSETS", "run_worker_first": true},
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 0.02,
+    "traces": {"enabled": true, "head_sampling_rate": 0.02}
+  }
+}

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {parseUniqueJson} from '../../evaluator-v2/strict-json.mjs';
 import {decimal} from '../../src/decimal.mjs';
 import {assessTxAnswer,TX_INTENT} from './provider-tx-acceptance.mjs';
+import {COMPACT_PORTFOLIO_YAML_PATH,EXPANSION_ORIGIN} from '../render-intent-expansion.mjs';
 
 const owner='0xfec66e0f5c64296ff190edced88c781eeedfd9d3';
 const fields=['tx_hash','status','from','to','block_number','value_eth'];
@@ -30,10 +31,18 @@ export function assessTxNodeReceipt(rawReceipt,sourceCapture){
     const receipt=parseTxCapture(rawReceipt),binding=sourceCapture.binding;
     assert(binding?.registration&&binding.discovery&&binding.contract,'PUBLIC_BINDING_REQUIRED');
     const {registration,discovery,contract}=binding;
-    assert.equal(registration.registration_id,4889,'WRONG_REGISTRATION');
+    const version = new Map([[4889, 1], [6170, 4]]).get(registration.registration_id);
+    assert(version, 'WRONG_REGISTRATION');
     assert.equal(registration.slug,'referenceforge-numeric','REGISTRATION_SLUG');
     assert.equal(registration.activation_status,'active','REGISTRATION_INACTIVE');
     assert.equal(registration.miner_address?.toLowerCase(),owner,'REGISTRATION_OWNER');
+    if (version === 4) {
+      assert.equal(registration.yaml_url, EXPANSION_ORIGIN + COMPACT_PORTFOLIO_YAML_PATH, 'REGISTRATION_DESCRIPTOR');
+      assert(/^[0-9a-f]{64}$/.test(binding.descriptor_sha256 ?? ''), 'DESCRIPTOR_SHA256_REQUIRED');
+      assert.equal(registration.yaml_hash?.replace(/^0x/, ''), binding.descriptor_sha256, 'DESCRIPTOR_SHA256_MISMATCH');
+      assert.equal(sourceCapture.provider.body.request_schema_version, version, 'PROVIDER_REQUEST_VERSION');
+      assert.equal(sourceCapture.provider.body.response_format_version, version, 'PROVIDER_RESPONSE_VERSION');
+    }
     assert.equal(discovery.slug,registration.slug,'DISCOVERY_SLUG');
     assert.equal(discovery.activation_status,'active','DISCOVERY_INACTIVE');
     assert.equal(discovery.wallet_address?.toLowerCase(),owner,'DISCOVERY_OWNER');
@@ -42,8 +51,8 @@ export function assessTxNodeReceipt(rawReceipt,sourceCapture){
     assert.equal(receipt.intent,TX_INTENT,'WRONG_INTENT');
     assert.equal(receipt.endpoint,'/v2/tx','WRONG_ENDPOINT');
     assert.equal(contract.intent_id,TX_INTENT,'CONTRACT_INTENT');
-    assert.equal(contract.request.schema_version,1,'UNSUPPORTED_REQUEST_CONTRACT');
-    assert.equal(contract.response.format_version,1,'UNSUPPORTED_RESPONSE_CONTRACT');
+    assert.equal(contract.request.schema_version,version,'UNSUPPORTED_REQUEST_CONTRACT');
+    assert.equal(contract.response.format_version,version,'UNSUPPORTED_RESPONSE_CONTRACT');
     assert.deepEqual(contract.response.fields.map(f=>f.name),fields,'CONTRACT_FIELDS');
     assert.equal(receipt.input_schema_version,contract.request.schema_version,'INPUT_VERSION');
     assert.equal(receipt.format_version,contract.response.format_version,'FORMAT_VERSION');

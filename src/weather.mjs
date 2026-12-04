@@ -12,7 +12,7 @@ const finite=(v,min=-Infinity,max=Infinity)=>typeof v==='number'&&Number.isFinit
 const stamp=v=>typeof v==='string'&&Number.isFinite(Date.parse(v));
 const round=v=>Math.round(v*1000)/1000;
 const sha=s=>createHash('sha256').update(s).digest('hex');
-function input(p,kind){
+function input(p,kind,maxForecastHours){
   const allowed=['lat','lon','metric',...(kind==='forecast'?['hours','start_time']:[])];
   if(!p||Object.keys(p).some(k=>!allowed.includes(k)))error('UNSUPPORTED_PARAMETER','Use only the documented weather parameters; no free-form question, source URL, city-name guess or API key.');
   const number=(value,min,max)=>typeof value==='number'?finite(value,min,max):typeof value==='string'&&/^-?(?:\d+\.?\d*|\.\d+)$/.test(value)&&finite(Number(value),min,max);
@@ -22,7 +22,11 @@ function input(p,kind){
   const metrics=kind==='forecast'?['summary','temperature_min','temperature_max','wind_speed_max','precipitation_probability_max']:kind==='current'?['summary','temperature','wind_speed','humidity']:['summary','alert_count','max_severity'];
   const metric=p.metric??'summary';if(!metrics.includes(metric))error('UNSUPPORTED_METRIC','Supported metrics: '+metrics.join(', '));
   let hours;
-  if(kind==='forecast'){hours=String(p.hours??24);if(!/^[1-9]\d?$/.test(hours)||Number(hours)>48)error('INVALID_WINDOW','hours must be an integer from 1 to 48.');}
+  if(kind==='forecast'){
+    hours=String(p.hours??24);
+    if(!/^[1-9]\d{0,2}$/.test(hours)||Number(hours)>maxForecastHours)
+      error('INVALID_WINDOW',`hours must be an integer from 1 to ${maxForecastHours}.`);
+  }
   if(p.start_time!==undefined&&(!/^\d{4}-\d{2}-\d{2}T\d{2}:00:00Z$/.test(p.start_time)||!stamp(p.start_time)||new Date(Date.parse(p.start_time)).toISOString()!==p.start_time.replace('Z','.000Z')))error('INVALID_WINDOW','start_time must be an exact future UTC hour YYYY-MM-DDTHH:00:00Z.');
   return {lat,lon,metric,...(hours?{hours:Number(hours)}:{}),...(p.start_time?{start_time:p.start_time}:{})};
 }
@@ -47,9 +51,11 @@ function quantity(q,kind){
   const v=convert(q.value);insist(kind==='temperature'?finite(v,-100,70):kind==='humidity'?finite(v,0,100):finite(v,0,500),'INVALID_SOURCE','Observation is outside physical bounds.');return round(v);
 }
 
-export function createWeather({fetchImpl=fetch,now=()=>new Date(),cache=new Map(),cacheApi,timeoutMs=10000}={}){
+export function createWeather({fetchImpl=fetch,now=()=>new Date(),cache=new Map(),cacheApi,timeoutMs=10000,maxForecastHours=48}={}){
+  if(!Number.isInteger(maxForecastHours)||maxForecastHours<1||maxForecastHours>168)
+    throw new TypeError('maxForecastHours must be an integer from 1 to 168');
   async function run(kind,params,{signal}={}){
-    const p=input(params,kind),started=now().getTime(),deadline=AbortSignal.any([...(signal?[signal]:[]),AbortSignal.timeout(timeoutMs)]),sources=[];
+    const p=input(params,kind,maxForecastHours),started=now().getTime(),deadline=AbortSignal.any([...(signal?[signal]:[]),AbortSignal.timeout(timeoutMs)]),sources=[];
     const firstHour=Math.ceil(started/3600000)*3600000;
     if(kind==='forecast'&&p.start_time&&(Date.parse(p.start_time)<firstHour||Date.parse(p.start_time)>firstHour+48*3600000))error('UNSUPPORTED_WINDOW','Forecast must start at a future UTC hour within 48 hours.');
     let calls=0;

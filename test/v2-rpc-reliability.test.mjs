@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { boundedText, createRpcSession } from '../src/onchain/rpc.mjs';
-import { NETWORKS, networksForEnv } from '../src/onchain/input.mjs';
+import { NETWORKS, OPTIMISM_MAINNET, networksForEnv } from '../src/onchain/input.mjs';
 import { createOnchainMiner } from '../src/onchain/verify.mjs';
-import { fixture, A, NOW } from './fixtures/onchain.mjs';
+import { createMissionExpansion } from '../src/mission-expansion.mjs';
+import { fixture, A, NOW, TX } from './fixtures/onchain.mjs';
 
 const calls = [{ method: 'eth_chainId' }, { method: 'eth_getBlockByNumber', params: ['latest', false] }];
 const rows = options => JSON.parse(options.body).map(({ id }) => ({ jsonrpc: '2.0', id, result: id === 1 ? '0x14a34' : null }));
@@ -33,6 +34,80 @@ test('HTTP 200 JSON-RPC code27 is a source failure, never a balance or single-so
   assert.equal(observed[0].http_status, 200); assert.equal(observed[0].rpc_code, 27); assert.equal(observed[0].stage, 'batch_validation');
   assert(!JSON.stringify(observed).includes('Unknown state')); assert(!JSON.stringify(observed).includes('https://'));
 });
+test('transient RPC HTTP errors retry once while retaining both independently validated results', async () => {
+  const failedUrl = NETWORKS['base-sepolia'].providers[0].url;
+  let failedOperatorCalls = 0;
+  const rpc = session(async (url, options) => {
+    if (url === failedUrl && ++failedOperatorCalls === 1) {
+      return new Response(new ReadableStream({ cancel: () => new Promise(() => {}) }), { status: 503 });
+    }
+    return Response.json(rows(options));
+  });
+  assert.deepEqual(await rpc.both(calls), [['0x14a34', null], ['0x14a34', null]]);
+  assert.deepEqual(rpc.evidence.map(source => source.batches[0].attempts), [2, 1]);
+  assert.equal(rpc.stats().transient_http_retries, 1);
+  assert.equal(rpc.stats().rate_limit_retries, 0);
+});
+
+test('a stalled transaction RPC batch retries the same operator within the original budget', async () => keepAlive(async () => {
+  const base = fixture({ chain: 'base' });
+  const [primary, secondary] = base.network.providers;
+  const networks = { base: { ...base.network, providers: [{ ...primary, maxBatchItems: 3 }, secondary] } };
+  let stalled = false;
+  const fetchImpl = async (url, options) => {
+    if (url === primary.url && !stalled) {
+      stalled = true;
+      return new Response(new ReadableStream({ pull: () => new Promise(() => {}) }));
+    }
+    return base.fetchImpl(url, options);
+  };
+  const miner = createOnchainMiner({ networks, fetchImpl, now: () => NOW, rpcTimeoutMs: 400, txFirstAttemptMs: 35 });
+  const result = await miner.lookup({ chain: 'base', tx_hash: TX });
+  assert.equal(result.state, 'mined_success');
+  assert.equal(result.verification.rpc_cost.timeout_retries, 1);
+  assert.equal(result.verification.rpc_cost.http_requests, 5);
+  assert.deepEqual(result.verification.sources.map(source => source.batches.map(batch => batch.attempts)), [[2, 1], [1, 1]]);
+  assert(base.calls.every(call => call.methods.length === 3));
+  assert(base.calls.some(call => call.methods.includes('eth_getTransactionReceipt') && call.params[1][0] === '0x384'));
+}));
+
+test('caller cancellation prevents an attempted replacement RPC request', async () => {
+  const controller = new AbortController();
+  let attempts = 0;
+  const rpc = session(async () => {
+    attempts++;
+    controller.abort();
+    return new Promise(() => {});
+  }, { firstAttemptMs: 35, rpcTimeoutMs: 400, signal: controller.signal });
+  await assert.rejects(rpc.both(calls), { code: 'RPC_UNAVAILABLE' });
+  assert.equal(attempts, 1);
+});
+
+test('one unavailable transaction operator can be replaced, but a conflicting answer cannot', async () => {
+  const reserve = { operator: 'reserve', url: 'https://reserve.test' };
+  for (const conflict of [false, true]) {
+    const base = fixture({ chain: 'base', mutate: ({ index, method, result }) =>
+      conflict && index === 1 && method === 'eth_getTransactionByHash' ? { ...result, value: '0x7' } : result });
+    const [primary, secondary] = base.network.providers;
+    const networks = { base: { ...base.network, transactionReserve: reserve } };
+    const fetchImpl = async (url, options) => !conflict && url === secondary.url
+      ? new Response(null, { status: 403 }) : base.fetchImpl(url, options);
+    const miner = createOnchainMiner({ networks, fetchImpl, now: () => NOW });
+    const lookup = () => miner.lookup({ chain: 'base', tx_hash: TX });
+    if (conflict) {
+      await assert.rejects(lookup, { code: 'RPC_DISAGREEMENT' });
+      assert.equal(base.calls.length, 2);
+      continue;
+    }
+    const result = await lookup();
+    assert.equal(result.state, 'mined_success');
+    assert.deepEqual(result.verification.sources.map(source => source.operator), [primary.operator, reserve.operator]);
+    assert.equal(result.verification.recovery.unavailable_operator, secondary.operator);
+    assert.equal(result.verification.recovery.prior_rpc_cost.http_requests, 2);
+    assert.equal(result.verification.rpc_cost.http_requests, 4);
+    assert.equal(base.calls.length, 5);
+  }
+});
 test('reproduced failure occurs specifically on hash-pinned state and preserves EIP1898 semantics', async () => {
   const f = fixture(), original = f.fetchImpl; let pinned = false;
   const fetchImpl = async (url, options) => {
@@ -43,6 +118,40 @@ test('reproduced failure occurs specifically on hash-pinned state and preserves 
   };
   await assert.rejects(createOnchainMiner({ fetchImpl, now: () => NOW }).wallet({ chain: 'base-sepolia', address: A }), { code: 'RPC_UNAVAILABLE' });
   assert.equal(pinned, true);
+});
+
+test('wallet and gas recover with a fresh two-operator read only when one operator is unavailable', async () => {
+  const network = OPTIMISM_MAINNET;
+  const [first, second] = network.providers;
+  const networks = { optimism: network };
+  const walletFixture = fixture({ chain: 'optimism', network });
+  const observed = [];
+  let conflict = false;
+  const fetchImpl = async (url, options) => {
+    const payload = JSON.parse(options.body);
+    observed.push({ url, methods: payload.map(item => item.method) });
+    if (!conflict && url === second.url) return new Response(null, { status: 403 });
+    if (payload.some(item => item.method === 'eth_gasPrice')) {
+      const values = { eth_chainId: '0xa', eth_gasPrice: conflict && url === second.url ? '0x20' : '0x21',
+        eth_getBlockByNumber: walletFixture.header(1000n) };
+      return Response.json(payload.map(({ id, method }) => ({ jsonrpc: '2.0', id, result: values[method] })));
+    }
+    return walletFixture.fetchImpl(url, options);
+  };
+  const wallet = createOnchainMiner({ networks, fetchImpl, now: () => NOW });
+  const gas = createMissionExpansion({ gasNetworks: networks, fetchImpl, now: () => NOW }).handlers['/v2/gas-price'];
+  const balance = await wallet.wallet({ chain: 'optimism', address: A });
+  const quote = await gas({ chain: 'optimism' }, { startSource() {} });
+  for (const { verification } of [balance, quote.result]) {
+    assert.deepEqual(verification.sources.map(source => source.operator), [first.operator, network.reserve.operator]);
+    assert.equal(verification.recovery.unavailable_operator, second.operator);
+    assert.equal(verification.recovery.prior_rpc_cost.http_requests, 2);
+  }
+  assert(observed.some(row => row.url === network.reserve.url && row.methods.includes('eth_getBalance')));
+  conflict = true;
+  observed.length = 0;
+  await assert.rejects(gas({ chain: 'optimism' }, { startSource() {} }), { code: 'GAS_SOURCE_DISAGREEMENT' });
+  assert.equal(observed.length, 2);
 });
 test('malformed success and error envelopes cannot enter RPC evidence', async () => {
   const variants = [

@@ -1,7 +1,7 @@
 import {v2Descriptor,v2ContractManifest,V2_ORIGIN} from './render-v2-miner.mjs';
 export {V2_ORIGIN};
-export function placesDescriptor(){
-  const d=v2Descriptor();d.description='Original source-backed V2 subset. Weather accepts coordinates or exact 2026 Census US place name plus explicit state, with disclosed internal reference point. US NWS coverage and 1..48 hour forecast limits remain; no fuzzy place, street or global coverage.';
+export function placesDescriptor(options){
+  const d=v2Descriptor(options);d.description='Original source-backed V2 subset. Weather accepts coordinates or exact 2026 Census US place name plus explicit state, with disclosed internal reference point. US NWS coverage and 1..48 hour forecast limits remain; no fuzzy place, street or global coverage.';
   for(const path of ['/v2/weather/current','/v2/weather/forecast']){
     const e=d.endpoints.find(x=>x.path===path);
     e.description=path.endsWith('/current')?'Recent actual NWS station temperature within 50 km and 90 minutes. Supply coordinates or exact Census place name plus state (example Miami, FL). Ambiguous/unknown names refused. Named-place coordinates are a disclosed Census internal reference point, not exact city-wide or street weather.':'Complete 1..48 future hourly NWS window at coordinates or an exact Census US place name plus state. Named places use a disclosed internal reference point. Ambiguous/unknown names, windows49..240 and incomplete precipitation refused. Precipitation is maximum hourly probability, not whole-window event probability.';

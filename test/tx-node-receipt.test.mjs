@@ -19,6 +19,20 @@ test('receipt checks Engine discovery identity and all six fields without claimi
   assert.equal(report.score_encoding_verified,false);
 });
 
+test('v4 receipt replay binds the current registration and exact descriptor digest',()=>{
+  const f = txReceiptFixture();
+  const { binding, provider } = f.source;
+  const digest = '67e22b7569adaeaf06c20f9004c6c5c9975a334b6db3c3b1435422c0ee487cb9';
+  Object.assign(binding.registration, { registration_id: 6170, yaml_hash: digest,
+    yaml_url: 'https://referenceforge-submission.sarojyadav123001.workers.dev/referenceforge-portfolio-compact.yaml' });
+  binding.descriptor_sha256 = digest;
+  binding.contract.request.schema_version = provider.body.request_schema_version = f.receipt.input_schema_version = 4;
+  binding.contract.response.format_version = provider.body.response_format_version = f.receipt.format_version = 4;
+  assert(assessTxNodeReceipt(JSON.stringify(f.receipt), f.source).pass);
+  binding.descriptor_sha256 = 'c'.repeat(64);
+  assert.deepEqual(assessTxNodeReceipt(JSON.stringify(f.receipt), f.source).failures, ['DESCRIPTOR_SHA256_MISMATCH']);
+});
+
 test('a correct block cannot conceal rejected or changed party, amount or state fields',()=>{
   for(const name of ['tx_hash','status','from','to','value_eth']){
     const f=txReceiptFixture();f.receipt.field_status[name]='rejected';f.receipt.result[name]=null;
