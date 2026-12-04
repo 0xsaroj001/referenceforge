@@ -1,42 +1,32 @@
-# Season II Provider submission checklist
+# Season II submission checklist
 
-Deadline: 1 December 2026 23:59 UTC / 2 December 05:29 IST. Source: [official rules](https://hackathon.telegraphprotocol.com/rules), Provider selection. Current status: preparation, not submitted.
+Deadline **1 December 2026 at 23:59 UTC / 2 December at 05:29 IST**. Use the [working drafts](H2_SUBMISSION_FIELDS.md) and [current evidence](NETWORK_STATUS.md). [Official rules](https://hackathon.telegraphprotocol.com/rules)
 
-## Entry and identity
+## Both entries
 
-[ ] Official H2 registration confirmed with receipt; named track Miners / Providers.
-[ ] Team/contact and related wallets/groups disclosed accurately.
-[ ] Published country, identity, tax and prize-payment eligibility checked.
-[ ] Concrete Intents, owned current V2 registration and chosen mission relevance recorded.
-[ ] Original contribution and material reused components/licenses disclosed.
+- [x] Confirm the required bounties repository star on the public GitHub account `0xsaroj001` and carry this exact username into the form.
+- [ ] Confirm existing H2 registration and owner contact. Disclose related wallets/groups and significant reused components or licenses.
+- [ ] Confirm published country, identity, tax and payout eligibility.
+- [ ] Provide the project name, named track, concrete Intents or mission, and working reviewer access.
+- [ ] Include a 2–5 minute demo or accessible equivalent with input, outcome and supported Telegraph evidence.
+- [ ] Include setup, a fresh sample, expected behavior, failure cases, actual network, costs and limits.
+- [ ] Add original H2 updates, tutorial or demo, a reproducible example and independently verified developer activity if available. Use the public summary or evidence field.
+- [ ] Set owner permissions for assets and buyer introductions. Submit protected evidence privately and retain each official receipt locally.
 
-## Working contribution
+## Miners / Providers
 
-[ ] Current endpoint/reviewer access and V2 descriptor can be independently exercised.
-[ ] Each claimed pair passes its full relevant task, source, unit, scope and failure cases.
-[ ] Independent same-Intent quality evidence supports the 24/35 technical minimum.
-[ ] Honest availability/capacity/latency/cost evidence is included.
-[ ] Mission impact is independently repeatable through accepted tests or real app workflows.
-[ ] H2 activity/transaction evidence is from the event period.
+- [x] Reproduce both direct weather responses and two supported refusal cases.
+- [x] Record current-temperature schema conformance and forecast version drift.
+- [ ] Verify a current active ReferenceForge registration and matching hosted descriptor after the 17 November Diamond switch.
+- [ ] Align each claimed pair with the live schema and record support boundaries, source quality, availability, latency and costs.
+- [ ] Provide a repeatable mission-specific check, independently tested with new inputs and reasonable failures. Show a fair same-Intent quality comparison where available.
+- [ ] For H2 consumption claims, attach event-period app, request, route, delivery and accounting evidence. Count independent groups and repeat use under the published rules.
 
-## Packet
+## Evaluators
 
-[ ] Project/team/track details, exact Intents and working link.
-[ ] 2–5 minute demo or accessible equivalent.
-[ ] Beginner-friendly setup, prerequisites/configuration and a new sample input/result.
-[ ] Network and deployment stated; costs/spending limits, maintenance and known constraints.
-[ ] Traceable test/source versions, delivery/routing/accounting records where claimed.
-[ ] Useful public summary with a Try/Use/Connect/Build/Compete link.
-[ ] Explicit owner choices for public assets, Anjoman material and buyer introductions.
-[ ] Private research, credentials, customer data and protected evaluation material excluded.
-[ ] Official H2 final submission completed and receipt archived locally.
-
-## Optional consumption evidence
-
-[ ] Qualifying H2 mission app identified; independent operator groups counted once.
-[ ] Three meaningful executions with different inputs and qualifying use on two UTC dates.
-[ ] Applicable ranked-routing proof for ranked-route points.
-[ ] Matched delivery identity plus verified cost/spend/payment accounting.
-[ ] No duplicate request counts, collusive traffic or fake independent-user claims.
-
-A local checkbox, Explorer rank or score estimate is not an award or submission receipt. December challenges require a separate qualifying entry.
+- [x] Verify the earlier public four-checker ZIP and the expanded local ten-checker ZIP.
+- [x] Capture all ten public Intent contracts and verify 55 offline decisions from a clean extraction.
+- [x] Include the reference methods, same-case comparison and its limitations.
+- [x] Verify the public reviewer page and all ten runnable endpoints.
+- [ ] Seek independent review on new inputs, including incorrect and ambiguous cases.
+- [ ] Use archived comparator evidence with its original deployment and date if supplied. Record present admission only when verified.

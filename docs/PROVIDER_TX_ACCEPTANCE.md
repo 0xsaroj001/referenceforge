@@ -1,5 +1,7 @@
 # Transaction-lookup Provider acceptance workflow
 
+> Dated transaction-lookup tests. Current Provider admission requires separate verification. [19 November network status](NETWORK_STATUS.md)
+
 Updated 6 November 2026 IST. This reviewer tool checks `ONCHAIN_TX_LOOKUP_GENERAL` for the Miners / Providers entry. It accepts the captured hosted version pair `4/4` and the refreshed local pair `1/1`, records the observed pair, and rejects other combinations. The [official Provider rules](https://hackathon.telegraphprotocol.com/rules) require reviewers to be able to reproduce the workflow.
 
 An application considering a top-level native transfer needs the correct transaction, execution result, sender, recipient, block and native amount. Testing only the scored block height can miss errors in the other five fields. The new checker reads those facts separately from two fixed public RPC operators and compares all six canonical fields against the hosted Provider. It also checks rejection of an unsupported chain and malformed hash.
@@ -13,6 +15,28 @@ node tools/mission-tx-acceptance.mjs --chain base --tx 0x21af89bdd84cc2b8b7bc239
 ```
 
 Replace the transaction hash with a new realistic input. Supported chains are `base` and `base-sepolia`. This test covers mined, non-contract-creation transactions in the Provider's exact-numeric domain. Pending, absent or disagreeing source evidence is a test refusal/failure, not a guessed successful answer. A real source's transaction, receipt and supplied block must agree on chain, identity and height, and the block's transaction list must include the hash.
+
+## Reviewer walkthrough for miner 6170
+
+An expense ledger should accept a payment only when a successful transaction has one receipt event matching the recorded token, payer, recipient and exact base-unit amount. Until that check passes, the payment stays open for review. The examples use already-mined public transactions. These direct commands need Node.js 24 and the project's dependencies. They use zero Telegraph credits.
+
+~~~powershell
+node tools/check-payment-workflow.mjs --chain ethereum `
+  --tx 0x0e8234d57c6acede5e313ef145da24bc585653e758043ad4da6bf25c41c13e9e `
+  --token 0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48 `
+  --payer 0x9e0cff0a2b3a3d298e90ace5301fc70156f6a4fa `
+  --recipient 0x260b364fe0d3d37e6fd3cda0fa50926a06c54cea --amount-raw 149864022
+node tools/mission-tx-acceptance.mjs --submission --chain base `
+  --tx 0x8dfee23ca24278854e31f8cb4cb51f807415205f51c70f0be7931cc78664cff2
+~~~
+
+1. Expect `matched` for 149.864022 USDC. Inspect the matching log in the local result and confirm the token, payer, recipient and amount against the public transaction.
+2. Change `--amount-raw` to `149864023`. Expect `mismatch` and a failing exit status. Keep the invoice open.
+3. The Base example reverted. Expect zero transferred and the attempted amount preserved separately in the source evidence. Keep the invoice open even though the transaction is included in a block.
+
+Try a different Ethereum USDC transaction with a known single transfer event and its own expected inputs. The matcher covers a receipt event. An application's confirmation policy, counterparty identity and net settlement remain separate checks. [USDC sample and logs](https://eth.blockscout.com/tx/0x0e8234d57c6acede5e313ef145da24bc585653e758043ad4da6bf25c41c13e9e) · [Reverted Base payment](https://basescan.org/tx/0x8dfee23ca24278854e31f8cb4cb51f807415205f51c70f0be7931cc78664cff2)
+
+The recorded paid Engine run used a separate Ethereum USDC transaction. It targets discovery ID `1900999000` with the native `GET /v2/tx` body so the receipt event is retained. The receipt names registration `6170`, and the x402 fee settled at 0.01 Base Sepolia test USDC. This was an owner-run test. [Engine signal](https://devnode.telegraphprotocol.com/engine/v1/signal/0x6b6dd7dcd6b363ddc51dce3bf9ba232cb58177236c2e79ef98c31c30d4afeb92) · [Fee settlement](https://sepolia.basescan.org/tx/0x2290056409ac2abf0750be947b0d3e5cdadebd5144c6ef040fd99b76a3f31f33)
 
 ## Reproduce the native payment check
 

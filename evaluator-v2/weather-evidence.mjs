@@ -2,6 +2,7 @@
 // source authentication, location geocoding, model, WASM or finality claim.
 import {parseUniqueJson} from './strict-json.mjs';
 import {decimal} from '../src/decimal.mjs';
+import {exactNumberToken} from './exact-number-token.mjs';
 
 const POLICY='nws_current_capture_v1',ORIGIN='https://api.weather.gov';
 const issue=code=>{throw Object.assign(new Error(code),{code});};
@@ -54,6 +55,14 @@ function point(geometry){
   insist(geometry?.type==='Point'&&Array.isArray(geometry.coordinates)&&[2,3].includes(geometry.coordinates.length),'INVALID_STATION_COORDINATES');
   const [lon,lat,alt]=geometry.coordinates;insist(finite(lon,-180,180)&&finite(lat,-90,90)&&(alt===undefined||finite(alt,-1000,10000)),'INVALID_STATION_COORDINATES');return {lat,lon};
 }
+function requestedPoint(request){
+  fields(request,['location'],'UNSUPPORTED_REQUEST');
+  const match=typeof request.location==='string'&&/^(-?(?:\d{1,3})(?:\.\d{1,4})?),(-?(?:\d{1,3})(?:\.\d{1,4})?)$/.exec(request.location);
+  insist(match,'COORDINATE_REQUEST_REQUIRED');
+  const wanted={lat:Number(match[1]),lon:Number(match[2])};
+  insist(finite(wanted.lat,-90,90)&&finite(wanted.lon,-180,180),'INVALID_REQUEST_COORDINATES');
+  return wanted;
+}
 function km(a,b){const rad=n=>n*Math.PI/180,q=Math.sin(rad(b.lat-a.lat)/2)**2+Math.cos(rad(a.lat))*Math.cos(rad(b.lat))*Math.sin(rad(b.lon-a.lon)/2)**2;return 12742*Math.atan2(Math.sqrt(Math.min(1,q)),Math.sqrt(Math.max(0,1-q)));}
 function sourceUrl(value,path){
   let url;try{url=new URL(value);}catch{issue('INVALID_SOURCE_URL');}
@@ -92,9 +101,7 @@ export function checkWeatherAnswerWithEvidence(request,evidence,candidate){
   let expected,observedAt,distance,stationId;
   try{
     request=data(request,4096);evidence=data(evidence,1048576);
-    fields(request,['location'],'UNSUPPORTED_REQUEST');
-    const m=typeof request.location==='string'&&/^(-?(?:\d{1,3})(?:\.\d{1,4})?),(-?(?:\d{1,3})(?:\.\d{1,4})?)$/.exec(request.location);
-    insist(m,'COORDINATE_REQUEST_REQUIRED');const wanted={lat:Number(m[1]),lon:Number(m[2])};insist(finite(wanted.lat,-90,90)&&finite(wanted.lon,-180,180),'INVALID_REQUEST_COORDINATES');
+    const wanted=requestedPoint(request);
     fields(evidence,['captured_at','station','observation'],'INVALID_CAPTURE_ENVELOPE');
     const clock=timestamp(evidence.captured_at,'INVALID_CAPTURE_CLOCK');
     fields(evidence.station,['source_url','payload'],'INVALID_STATION_CAPTURE');fields(evidence.observation,['source_url','payload'],'INVALID_OBSERVATION_CAPTURE');
@@ -118,5 +125,71 @@ export function checkWeatherAnswerWithEvidence(request,evidence,candidate){
   catch(error){return result('reject',error.code??'INVALID_ANSWER');}
   if(!finite(answer.temperature_c,-90,60))return result('reject','INVALID_CANONICAL_TEMPERATURE');
   if(answer.temperature_c!==expected)return result('reject','TEMPERATURE_MISMATCH');
+  if(typeof candidate==='string'){
+    try{
+      const {ratio}=exactNumberToken(candidate,'temperature_c',{signed:true});
+      const truth=decimal(expected);
+      if(ratio.n*truth.d!==truth.n*ratio.d)return result('reject','TEMPERATURE_MISMATCH');
+    }catch{return result('reject','INVALID_CANONICAL_TEMPERATURE');}
+  }
   return result('accept',null,{expected_temperature_c:expected,station_id:stationId,distance_km:Math.round(distance*1000)/1000,observed_at:new Date(observedAt).toISOString(),temperature_rounding:'0.001 C; exact nearest/ties toward positive infinity must also agree with current Provider float conversion and Math.round; policy gaps abstain',location_meaning:'Nearby station observation, not exact requested-point weather'});
+}
+
+const GRID_POLICY='nws_current_grid_capture_v2';
+const UNUSABLE_REPORTS=new Set([
+  'CONFLICTING_OBSERVATION_POINT','STALE_OBSERVATION','FUTURE_OBSERVATION',
+  'MISSING_OR_INVALID_TEMPERATURE','REJECTED_TEMPERATURE_QUALITY',
+  'UNSUPPORTED_TEMPERATURE_UNIT','OUT_OF_PHYSICAL_RANGE','OUTSIDE_CANONICAL_RANGE','ROUNDING_POLICY_GAP',
+]);
+
+// Evaluate the first usable latest report among the three nearest stations in
+// the captured NWS grid list. Require all earlier reports as evidence.
+export function checkWeatherAnswerWithGridEvidence(request,evidence,candidate){
+  const attempted=[];
+  const abstain=reason=>result('abstain',reason,{policy:GRID_POLICY,attempted_stations:attempted});
+  try{
+    request=data(request,4096);evidence=data(evidence,1048576);
+    const wanted=requestedPoint(request),pointPath=`/points/${wanted.lat},${wanted.lon}`;
+    fields(evidence,['captured_at','point','stations','observations'],'INVALID_GRID_CAPTURE');
+    timestamp(evidence.captured_at,'INVALID_CAPTURE_CLOCK');
+    fields(evidence.point,['source_url','payload'],'INVALID_POINT_CAPTURE');
+    fields(evidence.stations,['source_url','payload'],'INVALID_STATION_CATALOGUE');
+    sourceUrl(evidence.point.source_url,pointPath);
+    const grid=evidence.point.payload;
+    insist(grid?.type==='Feature','INVALID_POINT_CAPTURE');
+    if(grid.id!==undefined)sourceUrl(grid.id,pointPath);
+    const gridPoint=point(grid.geometry);
+    insist(gridPoint.lat===wanted.lat&&gridPoint.lon===wanted.lon,'POINT_LOCATION_MISMATCH');
+    const {gridId,gridX,gridY,observationStations}=grid.properties??{};
+    insist(typeof gridId==='string'&&/^[A-Z]{3}$/.test(gridId)
+      &&Number.isSafeInteger(gridX)&&gridX>=0&&Number.isSafeInteger(gridY)&&gridY>=0,'INVALID_GRID_ID');
+    const cataloguePath=`/gridpoints/${gridId}/${gridX},${gridY}/stations`;
+    sourceUrl(observationStations,cataloguePath);
+    sourceUrl(evidence.stations.source_url,cataloguePath);
+    const catalogue=evidence.stations.payload;
+    insist(catalogue?.type==='FeatureCollection'&&Array.isArray(catalogue.features),'INVALID_STATION_CATALOGUE');
+    insist(Array.isArray(evidence.observations)&&evidence.observations.length<=3,'INVALID_OBSERVATION_LIST');
+    const ids=new Set();
+    const nearby=catalogue.features.map(station=>{
+      const id=station?.properties?.stationIdentifier;
+      insist(station?.type==='Feature'&&typeof id==='string'&&/^[A-Z0-9]{3,8}$/.test(id),'INVALID_STATION_ID');
+      insist(!ids.has(id),'DUPLICATE_CATALOGUE_STATION');
+      ids.add(id);
+      for(const url of [station.id,station.properties['@id']])if(url!==undefined)sourceUrl(url,'/stations/'+id);
+      return {station,id,distance:km(wanted,point(station.geometry))};
+    }).filter(entry=>entry.distance<=50).sort((a,b)=>a.distance-b.distance).slice(0,3);
+    insist(nearby.length>0,'NO_NEARBY_STATION');
+    insist(evidence.observations.length<=nearby.length,'INVALID_OBSERVATION_LIST');
+    for(const [index,{station,id}] of nearby.entries()){
+      const observation=evidence.observations[index];
+      if(!observation)return abstain('MISSING_NEARER_OBSERVATION');
+      const checked=checkWeatherAnswerWithEvidence(request,{
+        captured_at:evidence.captured_at,station:{source_url:ORIGIN+'/stations/'+id,payload:station},observation,
+      },candidate);
+      attempted.push({station_id:id,...(checked.refusal?{refusal:checked.refusal}:{})});
+      if(checked.outcome!=='abstain')return {...checked,policy:GRID_POLICY,attempted_stations:attempted};
+      if(!UNUSABLE_REPORTS.has(checked.refusal))return abstain(checked.refusal);
+    }
+    return abstain('NO_USABLE_GRID_OBSERVATION');
+  }catch(error){return abstain(error.code??'INVALID_GRID_CAPTURE');}
 }

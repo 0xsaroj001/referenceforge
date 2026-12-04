@@ -2,6 +2,7 @@
 // Supplied JSON and distinct declared source hosts are not authenticated RPC
 // responses, a cryptographic state proof, or a claim of operator independence.
 import {parseUniqueJson} from './strict-json.mjs';
+import {exactNumberToken} from './exact-number-token.mjs';
 
 export const WALLET_INTENT = 'WALLET_BALANCE_CHECK_GENERAL';
 export const WALLET_ANSWER_FIELDS = Object.freeze(['address', 'chain', 'balance', 'token_symbol', 'as_of']);
@@ -70,8 +71,9 @@ function timestamp(value) {
 function sourceHost(value) {
   if (typeof value !== 'string' || value.length > 512) fail('INVALID_SOURCE');
   let url; try { url = new URL(value); } catch { fail('INVALID_SOURCE'); }
-  if (url.protocol !== 'https:' || !url.hostname || url.username || url.password || url.search || url.hash) fail('INVALID_SOURCE');
-  return url.hostname.toLowerCase();
+  const host = url.hostname.toLowerCase().replace(/\.$/, '');
+  if (url.protocol !== 'https:' || !host || url.username || url.password || url.search || url.hash) fail('INVALID_SOURCE');
+  return host;
 }
 function exactBalance(wei) {
   // The response declares six decimals. This policy abstains instead of
@@ -84,24 +86,27 @@ function exactBalance(wei) {
   return balance;
 }
 
-export function deriveWalletBalance(requestInput, evidenceInput) {
+function deriveWalletWitness(requestInput, evidenceInput, snapshotPolicy = false) {
   const request = dataCopy(requestInput), evidence = dataCopy(evidenceInput);
   fields(request, ['chain', 'address'], ['token']);
-  if (!Object.hasOwn(CHAIN_IDS, request.chain) || !ADDRESS.test(request.address ?? '')) fail('UNSUPPORTED_REQUEST');
+  const chainKey = snapshotPolicy && request.chain === 'base-sepolia' ? 'base_sepolia' : request.chain;
+  if (!Object.hasOwn(CHAIN_IDS, chainKey) || !ADDRESS.test(request.address ?? '')) fail('UNSUPPORTED_REQUEST');
   if (Object.hasOwn(request, 'token') && request.token !== '') fail('UNSUPPORTED_TOKEN');
-  fields(evidence, ['observed_at', 'captures']);
+  fields(evidence, snapshotPolicy ? ['observed_at', 'checked_at', 'captures'] : ['observed_at', 'captures']);
   const observed = timestamp(evidence.observed_at);
+  const checked = snapshotPolicy ? timestamp(evidence.checked_at) : observed;
+  if (checked < observed || checked - observed > 60000) fail('STALE_OR_FUTURE_ANSWER_TIME');
   if (!Array.isArray(evidence.captures) || evidence.captures.length !== 2) fail('TWO_CAPTURES_REQUIRED');
   const captures = evidence.captures.map(capture => {
     fields(capture, ['source', 'chain_id', 'block', 'query', 'balance_wei', 'captured_at']);
     const host = sourceHost(capture.source);
-    if (quantity(capture.chain_id) !== CHAIN_IDS[request.chain]) fail('WRONG_CHAIN');
+    if (quantity(capture.chain_id) !== CHAIN_IDS[chainKey]) fail('WRONG_CHAIN');
     fields(capture.block, ['hash', 'number', 'timestamp']);
     if (!HASH.test(capture.block.hash ?? '')) fail('INVALID_BLOCK_HASH');
     const height = quantity(capture.block.number), blockSeconds = quantity(capture.block.timestamp);
     if (height > 1_000_000_000_000n || blockSeconds > BigInt(Math.floor(Number.MAX_SAFE_INTEGER / 1000))) fail('BLOCK_RANGE');
     const blockTime = Number(blockSeconds) * 1000, captured = timestamp(capture.captured_at);
-    if (captured > observed || observed - captured > 60000 || blockTime > captured || observed - blockTime > 300000) fail('STALE_OR_FUTURE_EVIDENCE');
+    if (captured > checked || checked - captured > 60000 || blockTime > Math.min(captured, observed) || observed - blockTime > 300000) fail('STALE_OR_FUTURE_EVIDENCE');
     fields(capture.query, ['address', 'block_hash', 'require_canonical']);
     if (!same(capture.query.address, request.address) || !same(capture.query.block_hash, capture.block.hash) || capture.query.require_canonical !== true) fail('UNBOUND_BALANCE_QUERY');
     const wei = quantity(capture.balance_wei);
@@ -111,7 +116,12 @@ export function deriveWalletBalance(requestInput, evidenceInput) {
   if (first.host === second.host) fail('DUPLICATE_DECLARED_SOURCE');
   if (first.height !== second.height || first.hash !== second.hash || first.blockSeconds !== second.blockSeconds) fail('BLOCK_DISAGREEMENT');
   if (first.wei !== second.wei) fail('BALANCE_DISAGREEMENT');
-  return {address: request.address.toLowerCase(), chain: request.chain, balance: exactBalance(first.wei), token_symbol: 'ETH', as_of: evidence.observed_at};
+  return {address: request.address.toLowerCase(), chain: request.chain, wei: first.wei, as_of: evidence.observed_at};
+}
+
+export function deriveWalletBalance(requestInput, evidenceInput) {
+  const {address, chain, wei, as_of} = deriveWalletWitness(requestInput, evidenceInput);
+  return {address, chain, balance: exactBalance(wei), token_symbol: 'ETH', as_of};
 }
 
 export function checkWalletBalanceEvidence(request, evidence, candidate) {
@@ -128,4 +138,30 @@ export function checkWalletBalanceEvidence(request, evidence, candidate) {
   if (answer.token_symbol !== 'ETH') reasons.push('TOKEN_SYMBOL_MISMATCH');
   if (answer.as_of !== expected.as_of) reasons.push('AS_OF_MISMATCH');
   return {...facts, valid: reasons.length === 0, outcome: reasons.length ? 'reject' : 'accept', reasons};
+}
+
+export function checkExactWalletSnapshot(request, evidence, candidateJson) {
+  const scope = {...facts, policy: 'native_wallet_snapshot_exact_wei_v2'};
+  let expected;
+  try {
+    expected = deriveWalletWitness(request, evidence, true);
+    if (expected.wei > 10n ** 33n) fail('BALANCE_OUT_OF_RANGE');
+  } catch (error) {
+    return {...scope, valid: false, outcome: 'abstain', refusal: error.code ?? 'MALFORMED_EVIDENCE'};
+  }
+
+  let answer, balance;
+  try {
+    ({answer, ratio: balance} = exactNumberToken(candidateJson, 'balance'));
+    fields(answer, WALLET_ANSWER_FIELDS);
+  } catch (error) {
+    return {...scope, valid: false, outcome: 'reject', reasons: [error.code ?? 'MALFORMED_ANSWER']};
+  }
+  const reasons = [];
+  if (!same(answer.address, expected.address)) reasons.push('ADDRESS_MISMATCH');
+  if (answer.chain !== expected.chain) reasons.push('CHAIN_MISMATCH');
+  if (balance.n * 10n ** 18n !== expected.wei * balance.d) reasons.push('BALANCE_MISMATCH');
+  if (answer.token_symbol !== 'ETH') reasons.push('TOKEN_SYMBOL_MISMATCH');
+  if (answer.as_of !== expected.as_of) reasons.push('AS_OF_MISMATCH');
+  return {...scope, valid: reasons.length === 0, outcome: reasons.length ? 'reject' : 'accept', reasons};
 }

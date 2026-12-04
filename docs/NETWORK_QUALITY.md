@@ -1,5 +1,7 @@
 # Network quality checkpoint
 
+> Historical quality evidence from the previous deployment. [19 November network status](NETWORK_STATUS.md)
+
 **Current status, 3 November 2026:** runtime0.7.0 and active miner4889 index the place descriptor; evaluator45 is now superseded. See [live status](LIVE_STATUS_2026-11-03.md). The deployment/import/funding observations below are dated history.
 
 Updated 29 October 2026. New [V2 documentation](ANJOMAN_V2.md) supersedes the old flat-intent integration assumption.

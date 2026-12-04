@@ -1,27 +1,20 @@
-# Documentation index
+# ReferenceForge documentation
 
-Current as of 3 November 2026 IST. These pages replace the earlier season/registration walkthroughs. Dated receipts remain historical; [live status](LIVE_STATUS_2026-11-03.md) supersedes older onboarding and activation notes.
+Updated 23 November 2026 IST.
 
-| Need | Read |
+| Task | Start here |
 |---|---|
-| Wallet workflow and comparator local verification package | [Verification package](VERIFICATION_PACKAGE.md), [wallet reproduction guide](WALLET_VERIFICATION_GUIDE.md) |
-| Wallet node output and six-decimal scoring boundaries | [Wallet node shaping](WALLET_NODE_SHAPING.md) |
-| Current hosted/indexed Provider and evaluator routing | [3 November live status](LIVE_STATUS_2026-11-03.md) |
-| Dates, prizes, eligibility, judging | [Season II rules](SEASON_II_RULES.md) |
-| US place/state weather inputs and release gates | [US place weather](US_PLACE_WEATHER.md) |
-| Reproduce the transaction-lookup acceptance checks | [Provider transaction acceptance](PROVIDER_TX_ACCEPTANCE.md) |
-| Major changes from our earlier setup | [Season II and V2 changes](SEASON_II_CHANGES.md) |
-| New website and protocol changes | [Anjoman / V2](ANJOMAN_V2.md) |
-| Exact RPC fault and verified replacement | [RPC verification](V2_RPC_VERIFICATION.md) |
-| Evaluator toolkit | [Original evaluation-material toolkit](../evaluator-v2/README.md) |
-| Exact candidate Intent inputs/outputs and gaps | [Requirements and evidence](REQUIREMENTS_AND_EVIDENCE.md) |
-| What reviewers must receive | [Submission checklist](SUBMISSION_CHECKLIST.md) |
-| Product boundary | [Product scope](../PRD.md) |
-| Existing original implementation | [Architecture](../ARCHITECTURE.md), [blockchain API](ONCHAIN_MINER.md), [weather API](WEATHER_MINER.md) |
-| Validation and deployment gates | [Validation](VALIDATION.md), [deployment](DEPLOYMENT.md), [legacy release status](QUALITY_RELEASE.md) |
-| Proof and current blockers | [Provider evidence](PROVIDER_EVIDENCE.md), [network quality](NETWORK_QUALITY.md), [gaps](../GAPS.md) |
-| Demonstrating the result | [Demo](../DEMO.md) |
+| Find why the leaderboard rows vanished and what to change | [Leaderboard diagnosis, 4 Dec](LEADERBOARD_DIAGNOSIS_2026-12-04.md) |
+| Confirm eligibility, judging, deadline and required GitHub star | [Season II rules](SEASON_II_RULES.md) |
+| Check the new Sepolia Diamond, legacy IDs and hosted service evidence | [Network status](NETWORK_STATUS.md) |
+| Prepare the two H2 entries | [Submission fields](H2_SUBMISSION_FIELDS.md) and [checklist](SUBMISSION_CHECKLIST.md) |
+| Reproduce the ten offline evaluators | [Evaluator submission handoff](EVALUATOR_SUBMISSION.md), [reviewer guide](EVALUATOR_PORTFOLIO.md) and [toolkit](../evaluator-v2/README.md) |
+| Run evaluator checks over HTTP | [Reviewer runner](EVALUATOR_RUNNER.md) |
+| Verify a learned judgment adapter | [Registration and hosting checks](JUDGMENT_ADAPTERS.md#verify-a-hosted-release), [sentiment benchmarks](SENTIMENT_QUALITY_2026-11-23.md) and [grounded QA benchmarks](QA_GROUNDING_ADAPTER.md) |
+| Reproduce historical comparator experiments | [Crypto, currency and SSL comparators](THREE_EVALUATORS_LOCAL.md) |
+| Reproduce weather and inspect service scope | [US place weather](US_PLACE_WEATHER.md), [weather API](WEATHER_MINER.md) and [architecture](../ARCHITECTURE.md) |
+| Assess candidate coverage | [Contract and evidence map](REQUIREMENTS_AND_EVIDENCE.md) and [55-Intent candidate](PROVIDER_55_HANDOFF.md) |
+| Review on-chain services and local reproducibility | [On-chain API](ONCHAIN_MINER.md), [transaction acceptance](PROVIDER_TX_ACCEPTANCE.md) and [wallet verification guide](WALLET_VERIFICATION_GUIDE.md) |
+| Understand old checkpoints | [3 November snapshot](LIVE_STATUS_2026-11-03.md) and [V2 migration history](V2_MIGRATION_HANDOFF.md) |
 
-The offline weather-window planner supports Provider demonstrations. The original deterministic comparator is listed in the live status page, alongside the local evaluator toolkit and its separate evidence checks.
-
-Local-only STRATEGY.md, GOAL_QUEUE.md, CURRENT_INTERFACES.md and BENCHMARKS.md contain planning and detailed evidence pointers. They are excluded from publication, along with research/, reports/, credentials and attempt journals.
+The local strategy and queue are maintained in `STRATEGY.md` and `GOAL_QUEUE.md`. Dated work plans are stored by date under the ignored document archive. Research, corpus, raw reports and signing journals remain local.

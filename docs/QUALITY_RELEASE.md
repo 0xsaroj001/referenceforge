@@ -1,5 +1,7 @@
 # Legacy 0.5.4 release and V2 migration gate
 
+> Historical release evidence. Use current network status for admission. [19 November network status](NETWORK_STATUS.md)
+
 The notes below describe the historical release. Use [deployment](DEPLOYMENT.md) and [live status](LIVE_STATUS_2026-11-03.md) for the current Provider.
 
 The original 0.5.4 runtime is prepared locally, including the Kansas observation-history fix. Public runtime was last checked at 0.5.2. Neither version has been validated as a complete V2 Provider entry.

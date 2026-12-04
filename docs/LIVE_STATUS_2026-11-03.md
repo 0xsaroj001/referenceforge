@@ -1,5 +1,7 @@
 # Live status, 3 November 2026
 
+> Historical snapshot captured 3 November. The 17 November Diamond switch supersedes the admission and routing below. [19 November network status](NETWORK_STATUS.md)
+
 Read-only checks at **14:12 UTC / 19:42 IST** supersede older onboarding and activation notes. No signing, upload, registration, deployment, payment or submission occurred in this refresh.
 
 | Stage | Observed state |

@@ -1,5 +1,7 @@
 # Wallet node shaping and numeric scoring
 
+> Dated wallet-encoding checks. Confirm the current node contract and admission independently. [19 November network status](NETWORK_STATUS.md)
+
 Checked 4 November 2026 IST. Live read-only checks confirm miner 4889 active, the expected ReferenceForge owner, and wallet request/response versions 1/1 with a numeric balance field declaring six decimals. Local wallet metadata was corrected from 5/5 to 1/1 in the handler and generated manifest. The hosted service has not been updated by this work. The final focused suite passes 72/72, including 15 receipt-consistency checks.
 
 ## Two different numeric paths

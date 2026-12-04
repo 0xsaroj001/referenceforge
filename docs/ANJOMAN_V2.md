@@ -1,6 +1,6 @@
 # Anjoman and Telegraph V2
 
-**Current status, 3 November 2026:** runtime0.7.0 and active miner4889 index the place descriptor; evaluator45 is now superseded. See [live status](LIVE_STATUS_2026-11-03.md). The deployment/import/funding observations below are dated history.
+**17 November deployment update.** Anjoman's current Ethereum Sepolia Diamond and test-USDC bond reads are in [network status](NETWORK_STATUS.md). The October migration details below describe the retired Diamond. They are historical and must never be used for a new signature or payment.
 
 Checked 29 October 2026. [Anjoman](https://anjoman.ai/) is a beta outcome-oriented Telegraph interface, not a separate verified hackathon. Competition entry and submission remain at the [Season II website](https://hackathon.telegraphprotocol.com/).
 
@@ -31,7 +31,7 @@ The Earn UI describes USDC payment, while the protocol overview describes USDC-f
 5. Pin YAML bytes with SHA-256, validate schema and sandbox behavior, then verify the current deployed chain/registry ABI, owner/imported identity and exact selected intents before preparing a replacement owner-run transaction.
 6. After owner execution, verify receipt, live registration, catalogue, shaped response fields and actual applicable ranked routing separately.
 
-The V2 deployment is now reconciled from current app configuration, deployed code, catalogue and owned-import reads: **Ethereum Sepolia 11155111**, registry `0x3624EB012B5E998BB57B6bE6C9Cfc9c4bc5eb99b`, imported owned registration **4840**. The address page still showed the older Base Sepolia deployment. See [live status](LIVE_STATUS_2026-11-03.md) for the subsequent Provider registration. Never redirect an old signing helper automatically.
+On 29 October the V2 deployment reconciled to **Ethereum Sepolia 11155111** at `0x3624EB012B5E998BB57B6bE6C9Cfc9c4bc5eb99b`, with owned import **4840**. See the [3 November snapshot](LIVE_STATUS_2026-11-03.md) for subsequent registration on that retired Diamond. Never redirect an old signing helper automatically.
 
 ## API changes that affect our evidence
 

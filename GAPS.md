@@ -1,5 +1,7 @@
 # Current gaps, ranked by impact
 
+> Historical engineering gap inventory. The current entry gaps are in the active queue. [19 November network status](docs/NETWORK_STATUS.md)
+
 Updated 3 November 2026. [Live status](docs/LIVE_STATUS_2026-11-03.md), [rules](docs/SEASON_II_RULES.md) and [contract map](docs/REQUIREMENTS_AND_EVIDENCE.md) govern the next build. Runtime 0.7.0 and miner 4889's place descriptor are public/indexed; older upload, funding and descriptor-update blockers are historical.
 
 | Priority | Gap | Completion evidence |

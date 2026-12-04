@@ -1,5 +1,7 @@
 # Reproduce a native wallet-balance check
 
+> Local wallet replay with dated verification evidence. [19 November network status](NETWORK_STATUS.md)
+
 This original local reviewer kit tests one useful Provider task: whether a native ETH balance belongs to the requested wallet and chain at a disclosed, recent block. It checks the five canonical `WALLET_BALANCE_CHECK_GENERAL` field values against two fixed RPC services. It also demonstrates why a correct-looking number can be attached to the wrong wallet.
 
 It extends the existing ReferenceForge Provider and evidence work. It is supporting tooling for the Provider/Evaluator entries, not another registered miner, admitted evaluator, App-track product, independent user or claimed hackathon award.

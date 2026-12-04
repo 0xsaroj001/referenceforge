@@ -1,5 +1,7 @@
 # Provider evidence packet
 
+> Historical Provider evidence. For current admissible claims and forecast drift, start with the latest readback. [19 November network status](NETWORK_STATUS.md)
+
 Preparation for one Season II Miners / Providers entry. Not submitted; no independent H2 adoption or official judge score is established.
 
 Each concrete Miner–Intent pair needs: full live request/response contract and version; declared scope; exact test input; expected value and independent source; source timestamps and units; observed output; relevant failure cases; latency/cost/availability measurements; and any finalized network ranking evidence.

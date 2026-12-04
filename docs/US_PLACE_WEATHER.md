@@ -1,5 +1,7 @@
 # US place weather support
 
+> Release history and reproduction guide. The hosted weather scope remains useful for direct checks. The 17 November switch supersedes the old admission below. [19 November network status](NETWORK_STATUS.md)
+
 Live status updated 3 November 2026. Runtime 0.7.0 adds explicit US place and state inputs to the existing weather Provider. Active node miner **4889** now indexes the place descriptor and all five concrete Intents; downloaded and indexed SHA-256 agree. See [live status](LIVE_STATUS_2026-11-03.md). The release and update simulations below retain their original capture dates.
 
 Examples are `Miami, FL`, `Miami, Florida` and the existing `25.7752,-80.2086` coordinate form. The resolver requires an exact normalized name and an explicit state. It removes diacritics and selected punctuation, but does not guess misspellings, a state, street addresses or popular cities. Foreign city search is outside scope. The forecast limit remains 1..48 hours and NWS geographic coverage still applies after resolution.

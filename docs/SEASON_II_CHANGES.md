@@ -1,5 +1,7 @@
 # Season II and V2: changes that affect ReferenceForge
 
+> October migration summary. The 19 November rules review adds the required bounties repository star and the separate 17 November Diamond switch. [19 November network status](NETWORK_STATUS.md)
+
 Rechecked 29 October 2026 against the [official rules](https://hackathon.telegraphprotocol.com/rules), [tracks](https://hackathon.telegraphprotocol.com/tracks) and [current V2 changelog source](https://github.com/telegraphprotocol/telegraph-docs/blob/main/whats-new-v2.md). These are major changes from our earlier setup, not a claim that each was announced today. No new deadline extension was found in this check.
 
 | Change | Consequence for us |

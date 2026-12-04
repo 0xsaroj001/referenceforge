@@ -1,5 +1,7 @@
 # ReferenceForge verification package
 
+> Dated verification package. Its local and historical network evidence has the scope recorded below. [19 November network status](NETWORK_STATUS.md)
+
 Completed 4 November 2026 IST. This local package strengthens the existing Provider and original deterministic comparator work. It creates no additional registration. Nothing in this build was signed, uploaded, deployed or submitted.
 
 Follow-up: [wallet node shaping and scoring](WALLET_NODE_SHAPING.md) corrects local wallet metadata, distinguishes displayed precision from comparator scaling, and records the remaining paid-node/configuration evidence gate. Its focused suite passes 72 checks; the original 52-test package checkpoint below remains historical.
