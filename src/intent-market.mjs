@@ -1,6 +1,6 @@
 import { demandRoute, inputText, parameter, queryUrl, refuse, sourceCheck } from './demand-sources.mjs';
 import { decimal, formatRatio } from './decimal.mjs';
-import { ecbUsdQuote } from './ecb-usd-quote.mjs';
+import { ecbConvert, ecbUsdQuote } from './ecb-usd-quote.mjs';
 
 const assets = new Map([
   ['BTC', 'bitcoin'], ['ETH', 'ethereum'], ['SOL', 'solana']
@@ -187,24 +187,8 @@ function fxRate(currency, pair, tickerKey, invert) {
 
 const usdToEur = fxRate('EUR', 'EUR/USD', 'ZEURZUSD', true);
 const usdToCad = fxRate('CAD', 'USD/CAD', 'ZUSDZCAD', false);
-/** The live Kraken midquote: priced into CURRENCY_EXCHANGE_CONVERT and compared with the ECB reference by tools/compare-fx-references.mjs. */
+/** The live Kraken midquote, kept for tools/compare-fx-references.mjs to measure against the ECB reference. */
 export const krakenUsdQuotes = { EUR: usdToEur, CAD: usdToCad };
-
-async function convertFx({ from_currency, to_currency, amount = 1 }, ctx) {
-  const from = inputText(from_currency, 'from currency').toUpperCase();
-  const to = inputText(to_currency, 'to currency').toUpperCase();
-  if (from !== 'USD' || !['EUR', 'CAD'].includes(to) || !/^(0|[1-9]\d{0,8})(?:\.\d{1,2})?$/.test(String(amount))) {
-    refuse('UNSUPPORTED_FX_CONVERSION', 'Use USD to EUR or CAD with a valid USD amount to cents.');
-  }
-  if (Number(amount) === 0) refuse('CANONICAL_RANGE_REFUSAL', 'Zero converts to an amount below the canonical minimum.');
-  const quote = await (to === 'EUR' ? usdToEur : usdToCad)({ currency: to }, ctx);
-  const rate = quote.result.rate_ratio;
-  const usd = decimal(amount);
-  const converted = Number(formatRatio(usd.n * BigInt(rate.numerator), usd.d * BigInt(rate.denominator), 2));
-  if (converted < 0.01 || converted > 100_000_000) refuse('CANONICAL_RANGE_REFUSAL', 'The converted value is outside the canonical range.');
-  return ctx.answer({ converted_amount: converted }, { scope: 'USD to EUR or CAD at the corroborated Kraken midquote. The exact product is rounded to cents, half up.' },
-    quote.result.sources, { amount_usd: Number(amount), target_currency: to, rate: quote.answer.rate, rate_ratio: rate, trade_time: quote.result.trade_time });
-}
 
 export const foreignExchangeEndpoints = [
   demandRoute('FX_NOW_EUR', 'fx-usd-eur-mid', [3, 1], 'Current Kraken EUR per USD reference from the inverted EUR/USD bid/ask midpoint.',
@@ -214,7 +198,7 @@ export const foreignExchangeEndpoints = [
   demandRoute('CURRENCY_EXCHANGE_CONVERT', 'fx-convert-usd', [4, 1], 'Convert a USD amount to EUR or CAD using the corroborated midpoint.',
     [parameter('from_currency', 'Use USD.'), parameter('to_currency', 'Use EUR or CAD.'),
       { ...parameter('amount', 'USD amount with up to two decimal places, defaults to 1 when omitted.', 'number'), optional: true }],
-    { converted_amount: '{key}' }, convertFx)
+    { converted_amount: '{key}' }, ecbConvert)
 ];
 
 export const marketEndpoints = [

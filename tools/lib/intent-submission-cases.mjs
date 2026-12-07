@@ -206,5 +206,5 @@ export const submissionCases = [
   ['fx-convert-usd', { from_currency: 'USD', to_currency: 'CAD', amount: '8090.93' }, 200,
     body => checkConversion(body, 809093, 'CAD')],
   ['fx-convert-usd', { from_currency: 'USD', to_currency: 'CAD', amount: 0 }, 422, 'CANONICAL_RANGE_REFUSAL'],
-  ['fx-convert-usd', { from_currency: 'JPY', to_currency: 'EUR', amount: 100 }, 422, 'UNSUPPORTED_FX_CONVERSION']
+  ['fx-convert-usd', { from_currency: 'XAU', to_currency: 'EUR', amount: 100 }, 422, 'UNSUPPORTED_FX_CONVERSION']
 ];

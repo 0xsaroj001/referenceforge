@@ -1,6 +1,6 @@
 import { canonicalDecimal, decimal, formatRatio } from './decimal.mjs';
 import { demandRoute, inputText, parameter, refuse, sourceCheck } from './demand-sources.mjs';
-import { address, ETHEREUM_MAINNET as ethereum, ETHEREUM_USDT, issuerTokenSymbol, USDC_CONTRACTS } from './onchain/input.mjs';
+import { address, ETHEREUM_MAINNET as ethereum, ETHEREUM_USDT, USDC_CONTRACTS } from './onchain/input.mjs';
 import { createRpcSession } from './onchain/rpc.mjs';
 import { quantity } from './onchain/verify.mjs';
 import { corroboratedUsdQuote } from './intent-market.mjs';
@@ -166,10 +166,28 @@ async function nativeBalance({ address: requested, block: height, chain = 'ether
     result: evidence(rpc, block, { balance_wei: raw.toString(), ...(count === undefined ? {} : { tx_count: count.toString() }), rounding_decimal_places: value.places }) };
 }
 
+// Ethereum mainnet contracts the node may name by ticker, with the decimals each one reports.
+const supplyTokens = new Map([
+  ['usdc', [ethereumTokens.get('usdc'), 6n]], ['usdt', [ethereumTokens.get('usdt'), 6n]], ['weth', [ethereumTokens.get('weth'), 18n]],
+  ['dai', ['0x6b175474e89094c44da98b954eedeac495271d0f', 18n]], ['link', ['0x514910771af9ca656af840dff83e8264ecf986ca', 18n]],
+  ['wbtc', ['0x2260fac5e5542a773aa44fbcfedf7c193bc2c599', 8n]], ['uni', ['0x1f9840a85d5af5bf1d1762f925bdaddc4201f984', 18n]],
+  ['shib', ['0x95ad61b0a150d79219dcf64e1e6cc01f0b64c4ce', 18n]]
+]);
+
+/** "USDC", "ethereum:USDC", "USDC on Ethereum" and a bare contract address all name an Ethereum token; other chains stay unsupported. */
+export function supplyToken(value) {
+  const text = String(value ?? '').trim().toLowerCase().replace(/^(?:ethereum(?: mainnet)?[: ]+|eip155:1:)/, '')
+    .replace(/\s+(?:on ethereum(?: mainnet)?|\(ethereum\))$/, '').replace(/\s+(?:token|total supply)$/, '');
+  const known = supplyTokens.get(text);
+  if (known) return { contract: known[0], decimals: known[1] };
+  if (!/^0x[a-f0-9]{40}$/.test(text)) return undefined;
+  return { contract: text, decimals: [...supplyTokens.values()].find(([contract]) => contract === text)?.[1] ?? null };
+}
+
 async function totalSupply({ token }, ctx) {
-  const match = /^(?:ethereum[: ]+|eip155:1:)(usdc|usdt|weth|0x[a-f0-9]{40})$/.exec(inputText(token, 'Ethereum token').toLowerCase());
-  const contract = match && (ethereumTokens.get(match[1]) ?? match[1]);
-  if (!contract) refuse('UNSUPPORTED_TOKEN', 'Use ethereum:USDC, ethereum:USDT, ethereum:WETH, or an exact Ethereum contract prefixed with ethereum:.');
+  const named = supplyToken(inputText(token, 'Ethereum token'));
+  if (!named) refuse('UNSUPPORTED_TOKEN', 'Use an Ethereum token ticker such as USDC, USDT, WETH, DAI, LINK, WBTC, UNI or SHIB, or an Ethereum contract address.');
+  const { contract, decimals: pinnedDecimals } = named;
   const rpc = ctx.rpc(ethereum);
   const { block, reused } = await finalizedBlock(rpc, ctx);
   const blockRef = { blockHash: block.hash, requireCanonical: true };
@@ -179,7 +197,6 @@ async function totalSupply({ token }, ctx) {
   sourceCheck(rows.every(row => row.every(word => typeof word === 'string' && /^0x[a-f0-9]{64}$/i.test(word))));
   const raw = requireAgreement(rows.map(([value]) => BigInt(value)), 'Ethereum RPCs disagree on totalSupply().');
   const decimals = requireAgreement(rows.map(([, value]) => BigInt(value)), 'Ethereum RPCs disagree on decimals().');
-  const pinnedDecimals = issuerTokenSymbol('ethereum', contract) ? 6n : contract === ethereumTokens.get('weth') ? 18n : null;
   sourceCheck(decimals <= 36n && (pinnedDecimals === null || decimals === pinnedDecimals));
   const value = fixedNumber(raw, 10n ** decimals, 1e15);
   return { answer: { total_supply: value.number },

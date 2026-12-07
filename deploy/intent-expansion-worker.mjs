@@ -6,7 +6,7 @@ import { prepareEthereumName } from '../src/onchain/ens.mjs';
 import { expansionDescriptor, expansionYaml, COMPACT_PORTFOLIO_YAML_PATH, EXPANSION_YAML_PATH, LEGACY_PORTFOLIO_YAML_PATH, PORTFOLIO_YAML_PATH } from '../tools/render-intent-expansion.mjs';
 import { createV2Worker } from './v2-worker.mjs';
 
-const version = '0.11.35';
+const version = '0.11.36';
 const configuration = expansionDescriptor();
 const portfolio = { portfolio: true };
 const candidate = expansionDescriptor(undefined, portfolio);

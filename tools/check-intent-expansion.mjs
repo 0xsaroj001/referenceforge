@@ -446,7 +446,7 @@ const checks = [
     assert(body.total_supply > 0);
     assert.equal(body.evidence.verification.sources.length, 2);
   }],
-  ['ethereum-token-supply', { token: 'USDC' }, 422, 'UNSUPPORTED_TOKEN'],
+  ['ethereum-token-supply', { token: 'base:USDC' }, 422, 'UNSUPPORTED_TOKEN'],
   ['beacon-validator-balance', { validator_index: 0 }, 200, body => {
     assert.equal(body.evidence.validator_index, '0');
     assert(Number.isSafeInteger(body.evidence.finalized_slot));
