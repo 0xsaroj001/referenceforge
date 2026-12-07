@@ -440,7 +440,7 @@ const checks = [
     assert(body.balance_gwei > 0);
     assert.equal(body.evidence.verification.sources.length, 2);
   }],
-  ['ethereum-balance-at-block', { address: '0x0000000000000000000000000000000000000000', block, chain: 'polygon' }, 422, 'UNSUPPORTED_SCOPE'],
+  ['ethereum-balance-at-block', { address: '0x0000000000000000000000000000000000000000', block, chain: 'solana' }, 422, 'UNSUPPORTED_SCOPE'],
   ['ethereum-token-supply', { token: 'ethereum:USDC' }, 200, body => {
     assert.equal(body.evidence.decimals, 6);
     assert(body.total_supply > 0);
@@ -511,7 +511,7 @@ const checks = [
   ['vendor-vat', { vendor: 'Wrong Company', vat_number: 'NO923609016MVA' }, 422, 'VENDOR_IDENTITY_MISMATCH'],
   ['mail-dns-status', { domain: 'gmail.com', record_type: 'MX' }, 200, body => assert.equal(body.lookup_ok, true)],
   ['mail-dns-status', { domain: 'example.invalid', record_type: 'MX' }, 200, body => assert.equal(body.lookup_ok, false)],
-  ['mail-dns-status', { domain: 'gmail.com', record_type: 'AAAA' }, 422, 'UNSUPPORTED_EMAIL_DNS_TYPE'],
+  ['mail-dns-status', { domain: 'gmail.com', record_type: 'BOGUS' }, 422, 'UNSUPPORTED_EMAIL_DNS_TYPE'],
   ...submissionCases, ...(portfolio ? [...portfolioCases, ...nextPortfolioCases, ...coverageCases] : [])
 ].filter(([path]) => testedPaths.has('/v2/' + path));
 
