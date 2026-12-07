@@ -157,7 +157,7 @@ async function academic({ query }, ctx) {
   const terms = text.replace(/^(?:(?:please\s+)?(?:find|show me|search for)\s+)?(?:research\s+)?(?:papers|studies|articles)\s+(?:on|about)\s+/i, '');
   const { data, source } = await ctx.read(queryUrl(crossrefWorks, {
     'query.bibliographic': terms, rows: 8, select: 'DOI,title', filter: 'type:journal-article'
-  }));
+  }), { timeoutMs: 16_000 }); // Crossref took 4.7 to 9.2 s on 2026-12-07; the 8 s default failed searches.
   const matches = data?.message?.['total-results'];
   sourceCheck(data?.status === 'ok' && Array.isArray(data.message.items) &&
     Number.isSafeInteger(matches) && matches >= 0 && matches <= 100_000_000);
