@@ -4,7 +4,6 @@ Updated 23 November 2026 IST.
 
 | Task | Start here |
 |---|---|
-| Find why the leaderboard rows vanished and what to change | [Leaderboard diagnosis, 4 Dec](LEADERBOARD_DIAGNOSIS_2026-12-04.md) |
 | Confirm eligibility, judging, deadline and required GitHub star | [Season II rules](SEASON_II_RULES.md) |
 | Check the new Sepolia Diamond, legacy IDs and hosted service evidence | [Network status](NETWORK_STATUS.md) |
 | Prepare the two H2 entries | [Submission fields](H2_SUBMISSION_FIELDS.md) and [checklist](SUBMISSION_CHECKLIST.md) |

@@ -36,3 +36,6 @@ __pycache__/
 /CLAUDE.md
 /ACCOUNT_BINDING.local.json
 /tools/verify-registered-wasm.mjs
+
+# Local analysis, never published
+/docs/LEADERBOARD_DIAGNOSIS_*.md
