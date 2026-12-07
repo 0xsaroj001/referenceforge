@@ -113,7 +113,7 @@ assert.equal(Math.max(...hourly.map(hour => hour.precipitation_probability_pct))
 
 const [unsupportedLocation, unsupportedWindow] = await Promise.all([
   read(`${worker}/v2/weather/current?location=0%2C0`, 422),
-  read(`${worker}/v2/weather/forecast?location=${encodeURIComponent(location)}&window_hours=49`, 422)
+  read(`${worker}/v2/weather/forecast?location=${encodeURIComponent(location)}&window_hours=240`, 422)
 ]);
 const locationError = (await unsupportedLocation.json()).error.code;
 const windowError = (await unsupportedWindow.json()).error.code;
