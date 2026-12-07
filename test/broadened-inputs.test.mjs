@@ -58,3 +58,15 @@ test('email security answers any standard DNS type and maps SPF and DMARC to TXT
   assert.equal(refused.status, 422);
   assert.equal(refused.body.error.code, 'UNSUPPORTED_EMAIL_DNS_TYPE');
 });
+
+test('the production Ethereum RPC override never redirects Polygon or Arbitrum reads', async () => {
+  for (const [chain, host] of [['polygon', 'polygon'], ['arbitrum', 'arbitrum'], ['ethereum', 'override.example']]) {
+    const hosts = new Set();
+    const handler = createV2Handler({ missionExpansion: createIntentExpansion({
+      ethereumRpcProviders: [{ operator: 'one', url: 'https://one.override.example' }, { operator: 'two', url: 'https://two.override.example' }],
+      fetchImpl: async url => { hosts.add(new URL(url).hostname); return new Response('{}', { status: 500 }); }
+    }) });
+    await handler(new Request('https://test.example/v2/ethereum-balance-at-block?' + new URLSearchParams({ address: '0x' + '1'.repeat(40), block: '100', chain })));
+    assert.ok(hosts.size > 0 && [...hosts].every(name => name.includes(host)), `${chain} read from ${[...hosts].join(', ')}`);
+  }
+});

@@ -113,6 +113,16 @@ export async function portfolioCapitalization({ asset }, { read, answer, now }) 
   [source, spot.source], { publisher, reported_price_usd: quote.price, corroborating_spot_usd: spotPrice });
 }
 
+// CoinLore ids read from its ticker list on 2026-12-07. It is the one market source that answers from the Worker; it lists no POL.
+const coinLoreAssets = {
+  BTC: ['90', 'bitcoin'], ETH: ['80', 'ethereum'], SOL: ['48543', 'solana'], XRP: ['58', 'ripple'], BNB: ['2710', 'binance-coin'],
+  DOGE: ['2', 'dogecoin'], ADA: ['257', 'cardano'], TRX: ['2713', 'tron'], AVAX: ['44883', 'avalanche'], LINK: ['2751', 'chainlink'],
+  DOT: ['45219', 'polkadot'], LTC: ['1', 'litecoin'], SHIB: ['45088', 'shiba-inu'], BCH: ['2321', 'bitcoin-cash'], XLM: ['89', 'stellar'],
+  ATOM: ['33830', 'cosmos'], UNI: ['47305', 'uniswap'], ETC: ['118', 'ethereum-classic'], NEAR: ['48563', 'near-protocol'],
+  USDT: ['518', 'tether'], USDC: ['33285', 'usd-coin'], HBAR: ['48555', 'hedera-hashgraph'], APT: ['111341', 'aptos'],
+  ARB: ['93847', 'arbitrum'], OP: ['70497', 'optimism'], ICP: ['47311', 'dfinity'], FIL: ['32607', 'filecoin']
+};
+
 async function marketSnapshot(symbol, paprikaId, read) {
   try {
     const { data, source } = await read('https://api.coinpaprika.com/v1/tickers/' + paprikaId, { limit: 8192, retryTransient: false });
@@ -122,8 +132,7 @@ async function marketSnapshot(symbol, paprikaId, read) {
     if (error.code !== 'SOURCE_UNAVAILABLE') throw error;
   }
   const id = assets.get(symbol);
-  if (!id) refuse('SOURCE_UNAVAILABLE', 'The published market source did not answer.', 503);
-  try {
+  if (id) try {
     const { data, source } = await read(queryUrl('https://api.coingecko.com/api/v3/coins/markets', { vs_currency: 'usd', ids: id }),
       { limit: 8192, retryTransient: false });
     const row = Array.isArray(data) && data.length === 1 && data[0];
@@ -133,11 +142,12 @@ async function marketSnapshot(symbol, paprikaId, read) {
   } catch (error) {
     if (error.code !== 'SOURCE_UNAVAILABLE') throw error;
   }
-  const loreId = { BTC: '90', ETH: '80', SOL: '48543' }[symbol];
-  if (!loreId) refuse('SOURCE_UNAVAILABLE', 'The published market source did not answer.', 503);
+  const lore = coinLoreAssets[symbol];
+  if (!lore) refuse('SOURCE_UNAVAILABLE', 'The published market source did not answer.', 503);
+  const [loreId, nameId] = lore;
   const { data, source } = await read(queryUrl('https://api.coinlore.net/api/ticker/', { id: loreId }), { limit: 8192 });
   const row = Array.isArray(data) && data.length === 1 && data[0];
-  sourceCheck(row?.id === loreId && row.symbol === symbol && row.nameid === id &&
+  sourceCheck(row?.id === loreId && row.symbol === symbol && row.nameid === nameId &&
     typeof row.market_cap_usd === 'string' && /^\d{1,16}(?:\.\d{1,8})?$/.test(row.market_cap_usd));
   return { quote: { market_cap: Number(row.market_cap_usd), volume_24h: row.volume24, price: usdPrice(row.price_usd) },
     source, publisher: 'CoinLore', observedAt: source.fetched_at, retrievalTime: true };

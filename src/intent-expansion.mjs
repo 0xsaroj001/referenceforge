@@ -66,7 +66,7 @@ export function createIntentExpansion({ fetchImpl = fetch, now = Date.now, retry
     },
     rpc: network => {
       startSource();
-      const selected = ethereumRpcProviders ? { ...network, providers: ethereumRpcProviders } : network;
+      const selected = ethereumRpcProviders && network.chainId === 1n ? { ...network, providers: ethereumRpcProviders } : network;
       return chainStateSession(selected, { fetchImpl, signal });
     }
   })]));
